@@ -194,10 +194,21 @@
     }
     return out;
   }
-  async function loadDB(){
-    let data;
-    try{ data=await fetchAllRows('id,month,data,line,source_file,imported_by,imported_at'); }
-    catch(e){ throw new Error('云端数据读取失败：'+e.message); }
+  /* ===== 云端行数据本地缓存（先显示、后台同步） ===== */
+  const ROWS_KEY='site-stats:rows-cache:v1';
+  const ROW_COLS='id,month,data,line,source_file,imported_by,imported_at';
+  function readRowsCache(){
+    try{
+      const raw=localStorage.getItem(ROWS_KEY);if(!raw)return null;
+      const o=JSON.parse(raw);
+      return (o&&Array.isArray(o.rows))?o.rows:null;
+    }catch(e){return null;}
+  }
+  function saveRowsCache(rows){
+    try{localStorage.setItem(ROWS_KEY,JSON.stringify({ts:Date.now(),rows}));}
+    catch(e){try{localStorage.removeItem(ROWS_KEY);}catch(_){}} // 超配额时放弃缓存，不影响功能
+  }
+  function buildDBFromRows(data){
     const DB={};MONTHS.forEach(m=>DB[m]=[]);
     const fileIdx={};
     (data||[]).forEach(rec=>{
@@ -209,6 +220,32 @@
     });
     return DB;
   }
+  async function fetchRowsChecked(){
+    try{return await fetchAllRows(ROW_COLS);}
+    catch(e){throw new Error('云端数据读取失败：'+e.message);}
+  }
+  /* 缓存优先：有缓存立即返回，随后后台全量刷新并通过 onFresh 回调重渲染 */
+  async function loadDBFast(onFresh){
+    const cached=readRowsCache();
+    if(cached&&cached.length){
+      fetchRowsChecked().then(rows=>{
+        saveRowsCache(rows);
+        if(typeof onFresh==='function'){try{onFresh(buildDBFromRows(rows));}catch(e){}}
+      }).catch(()=>{});
+      if(window.WBToast)window.WBToast('已显示本地缓存，正在同步云端…',2200);
+      return buildDBFromRows(cached);
+    }
+    const rows=await fetchRowsChecked();
+    saveRowsCache(rows);
+    return buildDBFromRows(rows);
+  }
+  /* 导入 / 去重 / 清空后强制刷新，并同步更新缓存 */
+  async function refreshDB(){
+    const rows=await fetchRowsChecked();
+    saveRowsCache(rows);
+    return buildDBFromRows(rows);
+  }
+  async function loadDB(){ return buildDBFromRows(await fetchRowsChecked()); }
 
   /* ===== 人员筛选 + 分组（本地保存，按账号隔离） ===== */
   const GROUP_KEY='site-stats:person-groups:v1';
@@ -455,5 +492,5 @@
   }
 
   window.Common={MONTHS,TYPE_LABEL,RULE,parseCSV,parseDate,getType,money,esc,classifyRow,compute,
-    typePerfFromST,buildWeekly,isoWeekStart,recToRow,fetchAllRows,loadDB,readGroups,writeGroups,pullGroups,personFilter};
+    typePerfFromST,buildWeekly,isoWeekStart,recToRow,fetchAllRows,loadDB,loadDBFast,refreshDB,readGroups,writeGroups,pullGroups,personFilter};
 })();
