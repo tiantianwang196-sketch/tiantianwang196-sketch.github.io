@@ -41,7 +41,7 @@
       <button data-mode="full">按负责人+类型</button>
     </div>
     <label class="chk"><input type="checkbox" id="fixDate" checked> 修正异常日期</label>
-    <label class="chk"><input type="checkbox" id="boundary" checked> 11月标准站：25日及前1:1 / 26日起3:1</label>
+    <span class="lbl-sm">标准站口径：11月24日及前 1:1 / 25日起 3:1</span>
     <div class="spacer"></div>
     <span class="srcname" id="srcName">数据源：内置原始数据</span>
   </div>
@@ -189,7 +189,7 @@ const RAW_CSV = '';
 const MONTHS=[6,7,8,9,10,11,12];
 const DB={}; MONTHS.forEach(m=>DB[m]=[]);
 
-const CFG={mode:'person',fixDate:true,boundary:'gt25',rank:'perf',months:[],persons:[],group:'',types:['jy'],useFileMonth:true,srcName:'未导入',impFold:null};
+const CFG={mode:'person',fixDate:true,boundary:'ge25',rank:'perf',months:[],persons:[],group:'',types:['jy'],useFileMonth:true,srcName:'未导入',impFold:null};
 const TYPE_LABEL={jy:'简易站',AI:'AI 标准站人工介入',bz:'标准站'};
 const RULE={jy:15,AI:10,bz:1,bzLate:3};
 
@@ -651,7 +651,7 @@ function render(){
   document.getElementById('rules').innerHTML=
     `<span class="rule">简易站 <b>${RULE.jy} 个 = 系数 1</b>（每个 +1/${RULE.jy}）</span>`+
     `<span class="rule">AI 标准 <b>${RULE.AI} 个 = 系数 1</b>（每个 +1/${RULE.AI}）</span>`+
-    `<span class="rule">标准站 <b>${RULE.bz} 个 = 系数 1</b>（11月25日及前）</span>`+
+    `<span class="rule">标准站 <b>${RULE.bz} 个 = 系数 1</b>（11月24日及前）</span>`+
     `<span class="rule alt">11月25日后 标准站 <b>${RULE.bzLate} 个 = 系数 1</b>（每个 +1/${RULE.bzLate}）</span>`;
 
   const sixth=singleMonth===null
@@ -689,7 +689,7 @@ function render(){
   const b=lateBz?`<span class="warn">筛选范围内适用「3:1」的标准站 ${lateBz} 个</span>`:'';
   document.getElementById('perfNotes').innerHTML=
     `<b>绩效口径：</b>绩效系数 = 简易站数/${RULE.jy} + AI 数/${RULE.AI} + 标准站系数（`+
-    `11月${CFG.boundary==='ge25'?'25日及起':'26日起'}每个按 1/${RULE.bzLate}，其余每个按 1/${RULE.bz}）。${b}<br>`+
+    `11月25日起每个按 1/${RULE.bzLate}，其余每个按 1/${RULE.bz}）。${b}<br>`+
     `<b>筛选范围：</b>月份 ${monthLabel()} · 人员 ${personLabel()}；多选时交叉表仅展示所选月份列，合计与排序均按所选范围计算，各自然月数值独立不跨月相加。`;
   document.getElementById('notes').innerHTML=
     `<b>类型筛选：</b>上方按钮控制显示哪些站点表——默认只显示简易站，勾选 AI 标准站人工介入 / 标准站即可追加，最多三张同时显示；三种导出均同步按勾选类型输出。<br>`+
@@ -726,7 +726,7 @@ function drawDetail(persons,scope,pMap,pPerfMap,pTypeMap,ownerParts,sSite,sPerf)
   const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
   rows.forEach(r=>{t.jy+=r.jy;t.early+=r.early;t.late+=r.late;t.AI+=r.AI;t.site+=r.site;t.perf+=r.perf;});
   document.getElementById('detailTitle').textContent=m+' 月人员明细（'+rows.length+' 人）';
-  let h='<thead><tr><th>排名</th><th>人员</th><th>简易站</th><th>标准站(≤25日)</th><th>标准站(>25日)</th><th>AI 标准站人工介入</th><th>站点合计</th><th>绩效系数</th><th>负责人构成</th></tr></thead><tbody>';
+  let h='<thead><tr><th>排名</th><th>人员</th><th>简易站</th><th>标准站(≤24日)</th><th>标准站(≥25日)</th><th>AI 标准站人工介入</th><th>站点合计</th><th>绩效系数</th><th>负责人构成</th></tr></thead><tbody>';
   rows.forEach((r,i)=>{
     const medal=i<3?['🥇','🥈','🥉'][i]:(i+1);
     h+=`<tr><td>${medal}</td><td>${r.p}</td><td>${r.jy||'·'}</td><td>${r.early||'·'}</td><td>${r.late||'·'}</td><td>${r.AI||'·'}</td><td><b>${r.site}</b></td><td><b style="color:#d97706">${money(r.perf)}</b></td><td style="text-align:left;color:#6b7280;font-size:11.5px">${ownerSummary(r.p,ownerParts)}</td></tr>`;
@@ -803,7 +803,7 @@ function renderMonthCompare(scope,show){
     const sign=v>0?'+':'';
     return `<span style="color:${cls};font-weight:700">${sign}${dec?money(v):v}</span>`;
   };
-  let h='<thead><tr><th>自然月</th><th>完成站点</th><th>绩效系数</th><th>参与人数</th><th>简易站</th><th>AI 标准站人工介入</th><th>标准站(≤25日)</th><th>标准站(&gt;25日)</th><th>站点环比</th><th>绩效环比</th></tr></thead><tbody>';
+  let h='<thead><tr><th>自然月</th><th>完成站点</th><th>绩效系数</th><th>参与人数</th><th>简易站</th><th>AI 标准站人工介入</th><th>标准站(≤24日)</th><th>标准站(≥25日)</th><th>站点环比</th><th>绩效环比</th></tr></thead><tbody>';
   rows.forEach((r,i)=>{
     const prev=i?rows[i-1]:null;
     h+=`<tr><td>${r.m} 月</td><td><b>${r.sites}</b></td><td><b style="color:#d97706">${money(r.perf)}</b></td><td>${r.active}</td>`+
@@ -950,8 +950,8 @@ function typePerfExportRows(){
   const rows=[
     ['简易站',t.jy.count,money(t.jy.perf),total?(t.jy.perf/total*100).toFixed(1)+'%':'0%','15个=系数1'],
     ['AI 标准站人工介入',t.AI.count,money(t.AI.perf),total?(t.AI.perf/total*100).toFixed(1)+'%':'0%','10个=系数1'],
-    ['标准站（≤25日）',t.bz.early,money(t.bz.early/RULE.bz),total?(t.bz.early/RULE.bz/total*100).toFixed(1)+'%':'0%','1个=系数1'],
-    ['标准站（26日起）',t.bz.late,money(t.bz.late/RULE.bzLate),total?(t.bz.late/RULE.bzLate/total*100).toFixed(1)+'%':'0%','3个=系数1'],
+    ['标准站（≤24日）',t.bz.early,money(t.bz.early/RULE.bz),total?(t.bz.early/RULE.bz/total*100).toFixed(1)+'%':'0%','1个=系数1'],
+    ['标准站（25日起）',t.bz.late,money(t.bz.late/RULE.bzLate),total?(t.bz.late/RULE.bzLate/total*100).toFixed(1)+'%':'0%','3个=系数1'],
   ];
   rows.push(['合计',t.jy.count+t.AI.count+t.bz.count,money(total),'100%','']);
   return {rows,sites:t.jy.count+t.AI.count+t.bz.count,perf:total};
@@ -1019,7 +1019,7 @@ function detailRows(){
     if(CFG.months.length&&!sc.includes(m))return;
     let coef=1/RULE.jy;
     if(type==='AI')coef=1/RULE.AI;
-    else if(type==='bz')coef=(m===11&&(CFG.boundary==='ge25'?dt.d>=25:dt.d>25))?1/RULE.bzLate:1/RULE.bz;
+    else if(type==='bz')coef=(m===11&&dt.d>=25)?1/RULE.bzLate:1/RULE.bz;
     out.push([m,owner.split('-')[0].replace(/-+$/,''),owner,TYPE_LABEL[type],m+'月',ds,String(r[5]||'').trim(),money(coef),r._file||'内置数据']);
   });
   return out.sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])||a[5].localeCompare(b[5]));
@@ -1033,8 +1033,8 @@ function exportXLS(){
     ['人员筛选',personLabel()],
     ['站点类型筛选',CFG.types.map(k=>TYPE_LABEL[k]).join(' + ')],
     ['人员口径',CFG.mode==='person'?'按人员汇总':'按负责人+类型'],
-    ['绩效规则','简易/15 + AI/10 + 标准/1（11月26日起标准/3）'],
-    ['标准站分界',CFG.boundary==='gt25'?'26日起按3:1':'25日及起按3:1'],
+    ['绩效规则','简易/15 + AI/10 + 标准/1（11月25日起标准/3）'],
+    ['标准站分界','24日及前按1:1 / 25日起按3:1'],
     ['异常日期修正',CFG.fixDate?'开启':'关闭'],
     ['数据来源',fileCount()+' 个文件 / '+allRows().length+' 条原始行'],
     ['',''],['核心指标','数值'],
@@ -1044,7 +1044,7 @@ function exportXLS(){
     ['简易 / AI / 标准',S.tJy+' / '+S.tAI+' / '+S.tBz]];
   sheets.push({name:'概览',html:xlsTable('建站成果统计 · 概览','按当前筛选条件生成 · 可用 Excel 另存为 .xlsx',['项目','内容 / 数值'],ov)});
   if(CFG.months.length>=2){
-    sheets.push({name:'月份对比',html:xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并；环比为与上一个所选月比较',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比'],monthCompareExportRows())});
+    sheets.push({name:'月份对比',html:xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并；环比为与上一个所选月比较',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点环比','绩效环比'],monthCompareExportRows())});
   }
   if(CFG.months.length===1){
     const m=CFG.months[0];
@@ -1055,7 +1055,7 @@ function exportXLS(){
     const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
     rows.forEach(r=>{t.jy+=r[2];t.early+=r[3];t.late+=r[4];t.AI+=r[5];t.site+=r[6];t.perf+=parseFloat(r[7]);});
     rows.push(['合计','',t.jy,t.early,t.late,t.AI,t.site,money(t.perf),'']);
-    sheets.push({name:'单月明细',html:xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})});
+    sheets.push({name:'单月明细',html:xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤24日)','标准站(≥25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})});
   }
   {
     const rows=d.perfOrder.map(p=>{
@@ -1080,7 +1080,7 @@ function exportXLS(){
   }
   {
     const wr=weeklyExportRows();
-    sheets.push({name:'周度统计',html:xlsTable('周度完成统计','按完成日期自然周（周一至周日）汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})});
+    sheets.push({name:'周度统计',html:xlsTable('周度完成统计','按完成日期自然周（周一至周日）汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})});
   }
   sheets.push({name:'数据明细',html:xlsTable('原始数据明细（按月份 / 人员排序）','每行一条完成记录，可用于逐条核对',['归属月','人员','负责人','类型','月份','完成日期','审核状态','绩效系数','来源文件'],detailRows())});
   const names=sheets.map(s=>`<x:ExcelWorksheet><x:Name>${esc(s.name)}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet>`).join('');
@@ -1096,13 +1096,13 @@ function exportHTMLReport(){
   const kpi=[['完成站点（筛选范围）',S.sSite],['绩效系数（筛选范围）',money(S.sPerf)],['覆盖自然月',S.scope.length+' 个月'],['参与人数',S.active],['月均完成',Math.round(S.sSite/(S.scope.length||1))],['月峰值',S.peak+'月（'+S.allSiteMonth[S.peak]+'个）']];
   let body='<div class="panel"><h2>核心指标</h2><div class="kpis">'+kpi.map(k=>`<div class="kpi"><div class="lbl">${esc(k[0])}</div><div class="val">${k[1]}</div></div>`).join('')+'</div>'+
     '<div class="notes"><b>筛选条件：</b>月份 '+monthLabel()+' · 人员 '+personLabel()+' · 站点类型 '+(CFG.types.map(k=>TYPE_LABEL[k]).join(' + '))+' · 人员口径 '+(CFG.mode==='person'?'按人员汇总':'按负责人+类型')+'<br>'+
-    '<b>绩效规则：</b>简易站 15个=1 · AI 标准站人工介入 10个=1 · 标准站 1个=1（11月26日起 3个=1）· 异常日期修正 '+(CFG.fixDate?'开启':'关闭')+'</div></div>';
+    '<b>绩效规则：</b>简易站 15个=1 · AI 标准站人工介入 10个=1 · 标准站 1个=1（11月25日起 3个=1）· 异常日期修正 '+(CFG.fixDate?'开启':'关闭')+'</div></div>';
   const rankEl=document.getElementById('chartPerson');
   const rankVb=rankEl.getAttribute('viewBox')||'0 0 520 420';
   body+='<div class="grid2"><div class="panel"><h2>月度完成趋势</h2><svg viewBox="0 0 680 300">'+document.getElementById('chartMonth').innerHTML+'</svg></div>'+
     '<div class="panel"><h2>人员排行</h2><div style="max-height:520px;overflow:auto"><svg viewBox="'+esc(rankVb)+'">'+rankEl.innerHTML+'</svg></div></div></div>';
   if(CFG.months.length>=2){
-    body+='<div class="panel"><h2>月份对比</h2><div class="tablewrap">'+xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比'],monthCompareExportRows())+'</div></div>';
+    body+='<div class="panel"><h2>月份对比</h2><div class="tablewrap">'+xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点环比','绩效环比'],monthCompareExportRows())+'</div></div>';
   }
   if(CFG.months.length===1){
     const m=CFG.months[0];
@@ -1113,7 +1113,7 @@ function exportHTMLReport(){
     const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
     rows.forEach(r=>{t.jy+=r[2];t.early+=r[3];t.late+=r[4];t.AI+=r[5];t.site+=r[6];t.perf+=parseFloat(r[7]);});
     rows.push(['合计','',t.jy,t.early,t.late,t.AI,t.site,money(t.perf),'']);
-    body+='<div class="panel"><h2>'+m+'月 人员明细</h2><div class="tablewrap">'+xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})+'</div></div>';
+    body+='<div class="panel"><h2>'+m+'月 人员明细</h2><div class="tablewrap">'+xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤24日)','标准站(≥25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})+'</div></div>';
   }
   {
     const rows=d.perfOrder.map(p=>{
@@ -1136,7 +1136,7 @@ function exportHTMLReport(){
     const tp=typePerfExportRows();
     body+='<div class="panel"><h2>站点类型绩效对比</h2><div class="tablewrap">'+xlsTable('站点类型绩效对比','当前筛选范围',['站点类型','完成量','绩效系数','系数占比','折算规则'],tp.rows,{totalRow:true})+'</div></div>';
     const wr=weeklyExportRows();
-    body+='<div class="panel"><h2>周度完成统计</h2><div class="tablewrap">'+xlsTable('周度完成统计','按完成日期自然周汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})+'</div></div>';
+    body+='<div class="panel"><h2>周度完成统计</h2><div class="tablewrap">'+xlsTable('周度完成统计','按完成日期自然周汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})+'</div></div>';
   }
   const sources=MONTHS.filter(m=>DB[m].length).map(m=>`<span class="rule">${m}月：${DB[m].length} 文件 / ${DB[m].reduce((s,f)=>s+f.rows.length,0)} 条</span>`).join('');
   body+='<div class="panel"><h2>数据来源与明细</h2><div class="rules">'+sources+'</div><details style="margin-top:10px"><summary style="cursor:pointer;color:#4f46e5;font-weight:600">展开原始数据明细（'+detailRows().length+' 条）</summary><div class="tablewrap" style="margin-top:8px">'+xlsTable('原始数据明细','每行一条完成记录',['归属月','人员','负责人','类型','月份','完成日期','审核状态','绩效系数','来源文件'],detailRows())+'</div></details></div>';
@@ -1151,7 +1151,7 @@ function exportCSV(){
   const lines=[['建站成果统计导出'],['筛选月份',monthLabel()],['筛选人员',personLabel()],['统计口径','绩效=简易/15+AI/10+标准(11月25日后 3:1)'],['']];
   if(CFG.months.length===1){
     const m=CFG.months[0];
-    lines.push([m+'月 人员明细（同一人已合并）'],['人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成']);
+    lines.push([m+'月 人员明细（同一人已合并）'],['人员','简易站','标准站(≤24日)','标准站(≥25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成']);
     personList.filter(p=>(pMap[p][m]||0)>0).map(p=>{
       const tm=(pTypeMap[p]&&pTypeMap[p][m])||{};
       return [p,tm.jy||0,tm.early||0,tm.late||0,tm.AI||0,pMap[p][m]||0,money(pPerfMap[p][m]||0),ownerSummary(p,ownerParts)];
@@ -1183,10 +1183,10 @@ function exportCSV(){
   lines.push([''],[ '站点类型绩效对比' ],['站点类型','完成量','绩效系数','系数占比','折算规则']);
   typePerfExportRows().rows.forEach(r=>lines.push(r));
   if(CFG.months.length>=2){
-    lines.push([''],['月份对比（各自然月独立统计，不跨月合并）'],['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比']);
+    lines.push([''],['月份对比（各自然月独立统计，不跨月合并）'],['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点环比','绩效环比']);
     monthCompareExportRows().forEach(r=>lines.push(r));
   }
-  lines.push([''],['周度完成统计'],['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数']);
+  lines.push([''],['周度完成统计'],['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点合计','绩效系数']);
   weeklyExportRows().rows.forEach(r=>lines.push(r));
   const csv='\uFEFF'+lines.map(r=>r.join(',')).join('\r\n');
   const a=document.createElement('a');
@@ -1206,7 +1206,6 @@ document.getElementById('exportXlsBtn').onclick=exportXLS;
 document.getElementById('exportHtmlBtn').onclick=exportHTMLReport;
 document.getElementById('exportCsvBtn').onclick=exportCSV;
 document.getElementById('fixDate').onchange=e=>{CFG.fixDate=e.target.checked;render();};
-document.getElementById('boundary').onchange=e=>{CFG.boundary=e.target.checked?'ge25':'gt25';render();};
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');CFG.mode=b.dataset.mode;render();
