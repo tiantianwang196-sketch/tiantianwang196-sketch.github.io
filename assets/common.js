@@ -60,7 +60,7 @@
     if(type==='jy')coef=1/RULE.jy;
     else if(type==='AI')coef=1/RULE.AI;
     else{
-      isLate=mo===11&&(cfg.boundary==='ge25'?dt.d>=25:dt.d>25);
+      isLate=mo===11&&dt.d>=25;
       coef=isLate?1/RULE.bzLate:1/RULE.bz;
     }
     return {owner,pkey,key,dt,mo,type,coef,isLate,ds};
@@ -95,7 +95,7 @@
       if(type==='jy')coef=1/RULE.jy;
       else if(type==='AI')coef=1/RULE.AI;
       else{
-        const isLate=mo===11&&(cfg.boundary==='ge25'?dt.d>=25:dt.d>25);
+        const isLate=mo===11&&dt.d>=25;
         if(isLate){coef=1/RULE.bzLate;tm.late++;ptm.late++;lateBz++;}
         else{coef=1/RULE.bz;tm.early++;ptm.early++;}
       }
