@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>建站成果统计系统</title>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="assets/wb-cloud-sdk.js?sharecode=L3RB3WJHIV"></script>
 <link rel="stylesheet" href="assets/style.css?sharecode=L3RB3WJHIV">
 <script src="assets/common.js?sharecode=L3RB3WJHIV"></script>
 <script src="assets/auth.js?sharecode=L3RB3WJHIV"></script>
@@ -267,10 +267,10 @@ async function fetchAllRows(cols,pageSize){
   }
   return out;
 }
-async function loadFromCloud(){
-  const ndb=await Common.loadDB();
-  MONTHS.forEach(m=>DB[m]=ndb[m]);
-  CFG.srcName='云端共享数据';
+function applyDB(ndb){ MONTHS.forEach(m=>DB[m]=ndb[m]); CFG.srcName='云端共享数据'; }
+async function loadFromCloud(force){
+  if(force){ applyDB(await Common.refreshDB()); return; }
+  applyDB(await Common.loadDBFast(ndb=>{ applyDB(ndb); render(); }));
 }
 async function saveRowsToCloud(entries,mode){
   // entries: [{m,name,rows}] —— 逐条写入 site_records
@@ -430,7 +430,7 @@ async function dedupeAll(){
   })));
   try{
     await deleteCloudIds(delIds);
-    await loadFromCloud();
+    await loadFromCloud(true);
     CFG.srcName='云端共享数据';render();
     alert('去重完成：已从云端移除 '+delIds.length+' 条重复记录，所有成员统计已更新。');
   }catch(err){alert('去重失败：'+err.message);}
@@ -457,7 +457,7 @@ async function commitImport(entries,mode){
   PENDING_IMPORT=null;
   document.getElementById('dupRisk').style.display='none';
   try{
-    await loadFromCloud();
+    await loadFromCloud(true);
     CFG.srcName='云端共享数据';
     render();
     alert('导入完成：'+added+' 条记录已写入云端，所有成员可见。');
@@ -530,7 +530,7 @@ async function dropFile(m,i){
   const ids=f.rows.map(r=>r._cloudId).filter(Boolean);
   try{
     await deleteCloudIds(ids);
-    await loadFromCloud();render();
+    await loadFromCloud(true);render();
     alert('已从云端移除该文件的记录。');
   }catch(err){alert('移除失败：'+err.message);}
 }
@@ -541,7 +541,7 @@ async function clearAll(){
   try{
     const ids=allRows().map(r=>r._cloudId).filter(Boolean);
     await deleteCloudIds(ids);
-    await loadFromCloud();CFG.months=[];CFG.persons=[];CFG.group='';render();
+    await loadFromCloud(true);CFG.months=[];CFG.persons=[];CFG.group='';render();
     alert('云端数据已清空。');
   }catch(err){alert('清空失败：'+err.message);}
 }
@@ -1232,7 +1232,13 @@ let SHARED_CSS='';
 fetch('assets/style.css?sharecode=L3RB3WJHIV').then(r=>r.text()).then(t=>{SHARED_CSS=t;}).catch(()=>{});
 
 Auth.init({
-  onReady:async()=>{ try{await Common.pullGroups();}catch(e){} await loadFromCloud(); render(); },
+  onReady:async()=>{
+    render();
+    const pg=Common.pullGroups().catch(()=>{});
+    await loadFromCloud();
+    await pg;
+    render();
+  },
   onLogout:()=>{ MONTHS.forEach(m=>DB[m]=[]); }
 });
 </script>
