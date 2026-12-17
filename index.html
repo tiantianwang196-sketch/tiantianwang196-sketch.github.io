@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>建站成果统计系统</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<link rel="stylesheet" href="assets/style.css?sharecode=L3RB3WJHIV">
+<script src="assets/common.js?sharecode=L3RB3WJHIV"></script>
+<script src="assets/auth.js?sharecode=L3RB3WJHIV"></script>
+</head>
+<body>
+<div class="wrap" id="appWrap" style="display:none">
+  <header>
+    <div>
+      <h1>建站成果统计系统<span class="dot">.</span></h1>
+      <div class="subtitle">站点完成量 + 绩效系数 · 月份多选对比 · 人员筛选 · 数据云端共享</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <a class="navbtn" href="analysis.html?sharecode=L3RB3WJHIV">📊 多维分析</a>
+      <a class="navbtn" href="report.html?sharecode=L3RB3WJHIV" target="_blank" data-admin-only style="display:none">🖨 打印报告</a>
+      <a class="navbtn" href="users.html?sharecode=L3RB3WJHIV" data-admin-only style="display:none">👥 用户管理</a>
+      <div class="userbox" id="userBox" style="display:none">
+        <span class="mail" id="userMail"></span>
+        <span class="role" id="userRole"></span>
+        <button id="logoutBtn">退出</button>
+      </div>
+      <div class="badge"><span class="p"></span><span id="dataState">正在加载云端数据…</span></div>
+    </div>
+  </header>
+
+  <div class="robar" id="roBar">👁 只读模式：仅可查看统计，导出（Excel / HTML / CSV / 打印报告）及导入、去重、清空等操作仅管理员可用。</div>
+
+  <div class="toolbar">
+    <button class="btn" id="exportXlsBtn" data-admin-only style="display:none">⬇ 导出 Excel 统计表</button>
+    <button class="btn" id="exportHtmlBtn" data-admin-only style="display:none">⬇ 导出 HTML 报告</button>
+    <button class="btn" id="exportCsvBtn" data-admin-only style="display:none">⬇ 导出 CSV 数据</button>
+    <div class="seg" id="modeSeg">
+      <button data-mode="person" class="on">按人员汇总</button>
+      <button data-mode="full">按负责人+类型</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="fixDate" checked> 修正异常日期</label>
+    <label class="chk"><input type="checkbox" id="boundary" checked> 11月标准站：25日及前1:1 / 26日起3:1</label>
+    <div class="spacer"></div>
+    <span class="srcname" id="srcName">数据源：内置原始数据</span>
+  </div>
+
+  <div class="toolbar">
+    <span class="lbl-sm">月份筛选</span>
+    <div class="seg months" id="monthSeg"></div>
+    <span class="hint-inline">可多选对比</span>
+    <span class="lbl-sm" style="margin-left:8px">人员筛选</span>
+    <div class="pfilter">
+      <button class="btn sm" id="personBtn">全部人员 ▾</button>
+      <div class="ppop" id="personPop" style="display:none">
+        <div id="personMain">
+          <div class="ppop-head">
+            <input class="field" id="personSearch" placeholder="搜索人员…">
+            <button class="btn tiny" id="personResetBtn">重置全部</button>
+          </div>
+          <div class="pgroup">
+            <div class="pgroup-head"><span>人员分组</span><button type="button" class="linkbtn" id="groupNewBtn">＋ 新建分组</button></div>
+            <div class="pgroup-list" id="groupList"></div>
+          </div>
+          <div class="ppop-list" id="personList"></div>
+        </div>
+        <div class="pgroup-edit" id="groupEdit" style="display:none">
+          <div class="pgroup-edit-title" id="groupEditTitle">新建分组</div>
+          <input class="field" id="groupName" placeholder="分组名称，如：A 组 / 华东组" maxlength="20">
+          <div class="pgroup-edit-sub">
+            <span>选择成员</span>
+            <span><button type="button" class="linkbtn" id="groupAllBtn">全选</button> · <button type="button" class="linkbtn" id="groupNoneBtn">清空</button></span>
+          </div>
+          <div class="pgroup-members" id="groupMembers"></div>
+          <div class="pgroup-actions">
+            <button type="button" class="btn tiny" id="groupCancelBtn">取消</button>
+            <button type="button" class="btn tiny primary" id="groupSaveBtn">保存分组</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <span class="scope" id="scopeBadge">当前：全部月份</span>
+  </div>
+
+  <div class="panel" id="importPanel" data-admin-only style="display:none">
+    <h2 class="foldhead" id="importFoldHead" onclick="toggleImportFold()">
+      <span><span class="foldarrow" id="importFoldArrow">▾</span> 每月数据导入</span>
+      <span class="foldsum" id="importFoldSum"></span>
+    </h2>
+    <div id="importFoldBody">
+      <div class="hint" style="margin:0 0 8px">按月导入 CSV，数据写入云端、全员共享 · 仅管理员可导入</div>
+      <div id="monthImportGrid"></div>
+      <div class="dupbar">
+        <div class="duphealth clear" id="dupHealth">✓ 数据健康：当前未导入数据</div>
+        <button class="btn tiny" id="dedupeBtn" style="display:none">🧹 一键去重</button>
+      </div>
+      <div class="dupcard" id="dupRisk" style="display:none"></div>
+      <div class="importfoot">
+        <button class="btn" id="quickImportBtn">⚡ 快速导入（自动按月识别）</button>
+        <input type="file" id="quickFile" accept=".csv,text/csv" multiple style="display:none">
+        <label class="chk"><input type="checkbox" id="useFileMonth" checked> 按导入月份统计（关闭则按文件内完成日期）</label>
+        <div class="spacer"></div>
+        <button class="btn" id="exportDupBtn">⬇ 导出重复数据</button>
+        <button class="btn" id="clearAllBtn">清空全部数据</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resultArea">
+  <div class="rules" id="rules"></div>
+  <div class="kpis" id="kpis" style="margin-top:16px"></div>
+
+  <div class="panel" id="monthComparePanel" style="display:none">
+    <h2>月份对比 <span class="hint" style="margin:0">所选自然月分别统计 · 不跨月合并 · 环比与前一个所选月比较</span></h2>
+    <div class="tablewrap"><table id="monthCompareTable"></table></div>
+    <div class="notes" id="monthCompareNotes"></div>
+  </div>
+
+  <div class="panel" id="detailPanel" style="display:none">
+    <h2><span id="detailTitle">单月人员明细</span><span class="hint" style="margin:0">按绩效系数降序 · 站点构成可展开核对</span></h2>
+    <div class="tablewrap"><table id="detailTable"></table></div>
+    <div class="notes" id="detailNotes"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel" style="margin-bottom:0">
+      <h2>月度完成趋势 <span class="hint" style="margin:0">各月站点完成总量 · 高亮为筛选月</span></h2>
+      <svg id="chartMonth" viewBox="0 0 680 300"></svg>
+    </div>
+    <div class="panel" style="margin-bottom:0">
+      <h2>人员排行
+        <span class="seg" id="rankSeg">
+          <button data-rank="perf" class="on">绩效系数</button>
+          <button data-rank="sites">站点数</button>
+        </span>
+      </h2>
+      <div class="hint" id="rankHint">按累计绩效系数排序</div>
+      <div class="chartscroll"><svg id="chartPerson" viewBox="0 0 520 420"></svg></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2>绩效系数交叉表 <span class="hint" style="margin:0">自然月 × 人员 · 按合计从多到少排序 · 悬停看类型构成</span></h2>
+    <div class="tablewrap"><table id="perfTable"></table></div>
+    <div class="notes" id="perfNotes"></div>
+  </div>
+
+  <div class="panel">
+    <h2>站点完成量交叉表 <span class="hint" style="margin:0">按站点类型筛选显示 · 各表按合计从多到少排序</span></h2>
+    <div class="toolbar" style="box-shadow:none;margin:10px 0 2px;padding:8px 10px;background:#f8f9fc">
+      <span class="lbl-sm">站点类型筛选</span>
+      <div class="seg typepick" id="typeSeg">
+        <button data-type="jy" class="on">简易站 jy</button>
+        <button data-type="AI">AI 标准站人工介入</button>
+        <button data-type="bz">标准站 bz</button>
+      </div>
+      <span class="scope" id="typeScope">当前显示：简易站（1/3）</span>
+    </div>
+    <div class="subtable" id="subJy">
+      <h3><span class="tag jy">简易站 jy</span>每月完成量</h3>
+      <div class="tablewrap"><table id="matrixJy"></table></div>
+    </div>
+    <div class="subtable" id="subAi" style="display:none">
+      <h3><span class="tag ai">AI 标准站人工介入</span>每月完成量</h3>
+      <div class="tablewrap"><table id="matrixAi"></table></div>
+    </div>
+    <div class="subtable" id="subBz" style="display:none">
+      <h3><span class="tag bz">标准站 bz</span>每月完成量</h3>
+      <div class="tablewrap"><table id="matrixBz"></table></div>
+    </div>
+    <div class="notes" id="notes"></div>
+  </div>
+
+  </div><!-- /resultArea -->
+
+  <div class="emptybox" id="emptyState" style="display:none">
+    <b>暂无数据，请先导入各月 CSV</b>
+    <div>在上方「每月数据导入」中点击对应月份的导入按钮，可逐月累加；也可以一次性选择多个文件自动按月识别。</div>
+  </div>
+
+  <footer>建站成果统计系统 · 云端共享数据 · 账号授权访问 · 导出在本地生成</footer>
+</div>
+
+<script>
+
+const RAW_CSV = '';
+const MONTHS=[6,7,8,9,10,11,12];
+const DB={}; MONTHS.forEach(m=>DB[m]=[]);
+
+const CFG={mode:'person',fixDate:true,boundary:'gt25',rank:'perf',months:[],persons:[],group:'',types:['jy'],useFileMonth:true,srcName:'未导入',impFold:null};
+const TYPE_LABEL={jy:'简易站',AI:'AI 标准站人工介入',bz:'标准站'};
+const RULE={jy:15,AI:10,bz:1,bzLate:3};
+
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,'');
+  const rows=[];let row=[],field='',i=0,q=false;
+  while(i<text.length){
+    const c=text[i];
+    if(q){
+      if(c==='"'){if(text[i+1]==='"'){field+='"';i+=2;continue;}q=false;i++;continue;}
+      field+=c;i++;continue;
+    }
+    if(c==='"'){q=true;i++;continue;}
+    if(c===','){row.push(field);field='';i++;continue;}
+    if(c==='\r'){i++;continue;}
+    if(c==='\n'){row.push(field);rows.push(row);row=[];field='';i++;continue;}
+    field+=c;i++;continue;
+  }
+  if(field.length||row.length){row.push(field);rows.push(row);}
+  rows.forEach((r,i)=>{r._line=i+1;}); // 逻辑记录行号（表头=1，数据从2起）
+  return rows;
+}
+function parseDate(s,fix){
+  if(!s)return null;
+  const m=String(s).match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if(!m)return null;
+  let y=+m[1],mo=+m[2],d=+m[3];
+  if(fix&&y===2026&&mo===1){mo=11;d=9;}
+  if(mo<1||mo>12)return null;
+  return {y,m:mo,d};
+}
+function getType(owner){
+  const i=owner.indexOf('-');
+  const suf=i<0?'':owner.slice(i+1).replace(/^-+/,'').trim().toUpperCase();
+  if(suf==='AI')return 'AI';
+  if(suf==='BZ')return 'bz';
+  if(suf==='JY')return 'jy';
+  return 'jy';
+}
+function money(v){return (Math.round(v*100)/100).toFixed(2);}
+
+function compute(rows){return Common.compute(rows,CFG);}
+
+let ST={};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function allRows(){
+  const out=[];
+  MONTHS.forEach(m=>DB[m].forEach(f=>f.rows.forEach(r=>out.push(r))));
+  return out;
+}
+function fileCount(){return MONTHS.reduce((s,m)=>s+DB[m].length,0);}
+
+/* ===== 云端数据读写 ===== */
+function recToRow(rec){
+  const data=Array.isArray(rec.data)?rec.data:(rec.data&&rec.data.cells)||[];
+  const row=data.slice();
+  row._month=rec.month;
+  row._file=rec.source_file||'云端数据';
+  row._line=rec.line||0;
+  row._cloudId=rec.id;
+  return row;
+}
+async function fetchAllRows(cols,pageSize){
+  const PAGE=pageSize||1000;const out=[];let from=0;let lastId=-Infinity;
+  for(let guard=0;guard<400;guard++){
+    const {data,error}=await cloud.database.from('site_records').select(cols).order('id',{ascending:true}).range(from,from+PAGE-1);
+    if(error)throw new Error(error.message);
+    const rows=data||[];
+    if(!rows.length)break;
+    const fid=rows[0].id;
+    if(fid<=lastId)break; // 服务端忽略分页范围时保护，避免死循环
+    lastId=rows[rows.length-1].id;
+    for(const r of rows)out.push(r);
+    from+=rows.length;
+  }
+  return out;
+}
+async function loadFromCloud(){
+  const ndb=await Common.loadDB();
+  MONTHS.forEach(m=>DB[m]=ndb[m]);
+  CFG.srcName='云端共享数据';
+}
+async function saveRowsToCloud(entries,mode){
+  // entries: [{m,name,rows}] —— 逐条写入 site_records
+  let seenSet=new Set();
+  try{ (await fetchAllRows('id,fp')).forEach(r=>{if(r.fp)seenSet.add(r.fp);}); }catch(e){ /* 读取已有指纹失败时不阻断导入，仅放弃跨库去重 */ }
+  const seen=seenSet;
+  const payload=[];
+  entries.forEach(e=>e.rows.forEach(r=>{
+    const k=rowFP(r);
+    if(k===null){payload.push({month:e.m,data:Array.from(r),line:r._line||0,source_file:e.name,fp:'',imported_by:AUTH.email||'',imported_at:new Date().toISOString()});return;}
+    if(mode==='skip'&&seen.has(k))return;
+    seen.add(k);
+    payload.push({month:e.m,data:Array.from(r),line:r._line||0,source_file:e.name,fp:k,imported_by:AUTH.email||'',imported_at:new Date().toISOString()});
+  }));
+  for(let i=0;i<payload.length;i+=400){
+    const batch=payload.slice(i,i+400);
+    const {error}=await cloud.database.from('site_records').insert(batch);
+    if(error)throw new Error('云端写入失败：'+error.message);
+  }
+  return payload.length;
+}
+async function deleteCloudIds(ids){
+  for(let i=0;i<ids.length;i+=400){
+    const {error}=await cloud.database.from('site_records').delete().in('id',ids.slice(i,i+400));
+    if(error)throw new Error('云端删除失败：'+error.message);
+  }
+}
+function applyImportFold(){
+  const panel=document.getElementById('importPanel');
+  const body=document.getElementById('importFoldBody');
+  const n=allRows().length;
+  const collapsed=n===0?false:(CFG.impFold===null?true:CFG.impFold);
+  panel.classList.toggle('collapsed',collapsed);
+  body.style.display=collapsed?'none':'';
+  document.getElementById('importFoldArrow').textContent=collapsed?'▸':'▾';
+  const fc=fileCount(),dn=dupHealth().n;
+  document.getElementById('importFoldSum').textContent=collapsed
+    ?('已导入 '+fc+' 文件 · '+n+' 条'+(dn?' · ⚠ '+dn+' 条重复':'')+' · 点击展开')
+    :'点击收起';
+}
+function toggleImportFold(){
+  CFG.impFold=!document.getElementById('importPanel').classList.contains('collapsed');
+  applyImportFold();
+}
+function dupGroups(){
+  const map={};
+  allRows().forEach(r=>{const k=rowFP(r);if(k===null)return;(map[k]??=[]).push(r);});
+  return Object.keys(map).filter(k=>map[k].length>1).map(k=>[k,map[k]]);
+}
+function monthOfRow(r){
+  const m=String(r[4]==null?'':r[4]).match(/^\s*\d{4}[\/\-](\d{1,2})[\/\-]/);
+  return m?(+m[1])+'月':'';
+}
+function dupTableLines(groups,withSource){
+  // groups: [[指纹, [记录...]], ...] —— 输出与 Excel 一致的 11 列明细
+  const head=['组号','重复指纹','组内序号','判定','序号','负责人','站点类型','完成日期','完成月份','来源行号','来源文件'];
+  if(withSource)head.push('重复来源');
+  const lines=[['判定口径','序号 + 负责人 + 站点类型 完全一致'],
+    ['重复组数',groups.length],['重复条数（超出1的部分）',groups.reduce((s,g)=>s+g[1].length-1,0)],
+    ['涉及记录总数',groups.reduce((s,g)=>s+g[1].length,0)],
+    ['说明','每组第1条为首次登记，第2条起为重复；同一序号的 jy/bz/AI 视为不同站点'],[''],head];
+  groups.forEach((g,gi)=>g[1].forEach((r,i)=>{
+    const row=[gi+1,g[0],(i+1)+'/'+g[1].length,i===0?'首次登记':'重复 ⚠',
+      String(r[0]==null?'':r[0]).trim(),String(r[1]==null?'':r[1]).trim(),
+      getType(String(r[1]==null?'':r[1]).trim()),String(r[4]==null?'':r[4]).trim(),
+      monthOfRow(r),r._line||'',r._file||''];
+    if(withSource)row.push(r._src||'');
+    lines.push(row);
+  }));
+  return lines;
+}
+function exportDupData(){
+  if(!(window.AUTH&&AUTH.role==='admin')){alert('只读成员仅可查看统计，不能导出。');return;}
+  const grp=dupGroups();
+  if(!grp.length){alert('当前未检出重复数据，无需导出。');return;}
+  const lines=[['建站表格重复数据明细导出'],...dupTableLines(grp)];
+  const csv='\uFEFF'+lines.map(r=>r.map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='重复数据明细_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportPendingDup(){
+  if(!(window.AUTH&&AUTH.role==='admin')){alert('只读成员仅可查看统计，不能导出。');return;}
+  if(!PENDING_IMPORT){alert('没有待处理的导入数据。');return;}
+  const d=scanDup(PENDING_IMPORT);
+  // 按指纹分组，保留「与已导入重复/本次内部重复」来源标记
+  const map={};
+  [...d.external.map(x=>({...x,src:'与已导入数据重复'})),...d.internal.map(x=>({...x,src:'本次文件内部重复'}))]
+    .forEach(x=>{if(!map[x.k])map[x.k]={k:x.k,rows:[]};map[x.k].rows.push(x);});
+  const groups=Object.keys(map).map(k=>{
+    const g=map[k].rows.slice().sort((a,b)=>String(a.r[4]||'').localeCompare(String(b.r[4]||'')));
+    // 补上首次登记那条（external 的对手在已导入数据中，用当前行自身作为首条展示）
+    return [k,g.map(x=>Object.assign([],x.r,{_line:x.r._line,_file:x.file,_src:x.src}))];
+  });
+  if(!groups.length){alert('本次导入未检出重复数据。');return;}
+  const lines=[['本次导入重复明细导出'],...dupTableLines(groups,true)];
+  const csv='\uFEFF'+lines.map(r=>r.map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='本次导入重复明细_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function renderImportGrid(){
+  let h='';
+  MONTHS.forEach(m=>{
+    const fs=DB[m],cnt=fs.reduce((s,f)=>s+f.rows.length,0);
+    h+=`<div class="importrow"><span class="imonth">${m}月</span>`+
+      `<button class="btn sm" onclick="pickMonth(${m})">＋ 导入 ${m}月 CSV</button>`+
+      `<input type="file" id="mf${m}" accept=".csv,text/csv" multiple style="display:none" onchange="importMonth(${m},this)">`+
+      `<span class="icnt">${cnt} 条 · ${fs.length} 文件</span><span class="ichips">`+
+      (fs.length?fs.map((f,i)=>`<span class="ichip" title="${esc(f.name)}">${esc(f.name)} <b onclick="dropFile(${m},${i})" title="移除此文件">×</b></span>`).join(''):'<span class="imuted">尚未导入</span>')+
+      `</span></div>`;
+  });
+  document.getElementById('monthImportGrid').innerHTML=h;
+}
+function pickMonth(m){document.getElementById('mf'+m).click();}
+function isValidRow(r){
+  if(!r)return false;
+  const seq=String(r[0]==null?'':r[0]).trim();
+  const owner=String(r[1]==null?'':r[1]).trim();
+  return seq!==''||owner!==''; // 至少要有序号或负责人，纯备注行不算站点
+}
+function rowFP(r){
+  if(!isValidRow(r))return null; // 全空分隔行不参与重复判定
+  const seq=String(r[0]||'').trim().replace(/\s+/g,'');
+  const owner=String(r[1]||'').trim().replace(/\s+/g,'');
+  const type=getType(owner);
+  return [seq,owner,type].join('|');
+}
+function dupHealth(){
+  const rows=allRows();if(!rows.length)return {n:0,total:0};
+  const seen=new Set();let n=0,total=0;
+  rows.forEach(r=>{const k=rowFP(r);if(k===null)return;total++;if(seen.has(k))n++;else seen.add(k);});
+  return {n,total};
+}
+function renderDupHealth(){
+  const el=document.getElementById('dupHealth');
+  const btn=document.getElementById('dedupeBtn');
+  const {n,total}=dupHealth();
+  btn.style.display=n>0?'':'none';
+  btn.textContent='🧹 一键去重 ('+n+')';
+  if(!total){el.className='duphealth clear';el.innerHTML='✓ 数据健康：当前未导入数据';return;}
+  if(n){el.className='duphealth';el.innerHTML=`⚠ 数据健康风险：已导入 ${total} 条记录中检出 <b>${n}</b> 条疑似重复（同一序号+负责人+站点类型）。可点击「一键去重」移除重复，保留每个站点首次登记的一条。`;}
+  else{el.className='duphealth clear';el.innerHTML=`✓ 数据健康：已导入 ${total} 条记录，未发现疑似重复`;}
+}
+async function dedupeAll(){
+  const {n}=dupHealth();
+  if(!n){alert('当前没有重复数据，无需去重。');return;}
+  if(!confirm(`检出 ${n} 条重复（同一序号+负责人+站点类型）。\n\n将保留每个站点首次登记的一条，移除其余 ${n} 条重复记录（云端同步删除）。\n\n此操作不可撤销，确认继续？`))return;
+  const seen=new Set();const delIds=[];
+  MONTHS.forEach(m=>DB[m].forEach(f=>f.rows.forEach(r=>{
+    const k=rowFP(r);
+    if(k===null)return;
+    if(seen.has(k)){if(r._cloudId)delIds.push(r._cloudId);}
+    else seen.add(k);
+  })));
+  try{
+    await deleteCloudIds(delIds);
+    await loadFromCloud();
+    CFG.srcName='云端共享数据';render();
+    alert('去重完成：已从云端移除 '+delIds.length+' 条重复记录，所有成员统计已更新。');
+  }catch(err){alert('去重失败：'+err.message);}
+}
+function fpSet(rows){const s=new Set();rows.forEach(r=>{const k=rowFP(r);if(k!==null)s.add(k);});return s;}
+function scanDup(entries){
+  const existing=fpSet(allRows());
+  const seen=new Set(existing);
+  const internal=[],external=[];
+  entries.forEach(e=>e.rows.forEach(r=>{
+    if(!isValidRow(r))return;
+    const k=rowFP(r);
+    if(existing.has(k))external.push({r,k,m:e.m,file:e.name});
+    else if(seen.has(k))internal.push({r,k,m:e.m,file:e.name});
+    else seen.add(k);
+  }));
+  return {internal,external};
+}
+async function commitImport(entries,mode){
+  let added;
+  try{
+    added=await saveRowsToCloud(entries,mode);
+  }catch(err){alert('导入失败：'+err.message);return;}
+  PENDING_IMPORT=null;
+  document.getElementById('dupRisk').style.display='none';
+  try{
+    await loadFromCloud();
+    CFG.srcName='云端共享数据';
+    render();
+    alert('导入完成：'+added+' 条记录已写入云端，所有成员可见。');
+  }catch(err){
+    alert('已写入 '+added+' 条到云端，但刷新列表失败（'+err.message+'）。请刷新页面查看，切勿重复导入。');
+  }
+}
+function processImport(entries){
+  if(!entries.length)return;
+  const d=scanDup(entries),total=d.internal.length+d.external.length;
+  if(!total){commitImport(entries,'all');return;}
+  PENDING_IMPORT=entries;
+  const added=entries.reduce((s,e)=>s+e.rows.length,0);
+  const sample=[...d.external,...d.internal].slice(0,6).map(x=>
+    `<div>${x.m}月 · ${esc(String(x.r[0]||''))} · ${esc(String(x.r[1]||''))} · ${esc(String(x.r[4]||''))} <span style="color:#9ca3af">← ${esc(x.file)}</span></div>`).join('');
+  const box=document.getElementById('dupRisk');
+  box.innerHTML=`<h3>⚠ 重复数据风险提示</h3>
+    <div style="font-size:12.5px;color:#7f1d1d">本次拟导入 <b>${added}</b> 条，检出 <b>${total}</b> 条疑似重复：与已导入数据重复 <b>${d.external.length}</b> 条、本次文件内部重复 <b>${d.internal.length}</b> 条。判定依据：序号+负责人+站点类型 完全一致（同一序号的 jy/bz/AI 视为不同站点，不算重复）。</div>
+    <div class="duplist">${sample}${total>6?`<div>… 另有 ${total-6} 条</div>`:''}</div>
+    <div class="dupacts">
+      <button class="btn primary" onclick="resolveDup('skip')">跳过重复，仅导入新数据</button>
+      <button class="btn warn" onclick="resolveDup('all')">仍然全部导入</button>
+      <button class="btn" onclick="exportPendingDup()">⬇ 导出本次重复明细</button>
+      <button class="btn" onclick="resolveDup('cancel')">取消本次导入</button>
+    </div>`;
+  CFG.impFold=false;applyImportFold();
+  box.style.display='';
+  box.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function resolveDup(action){
+  const e=PENDING_IMPORT;
+  if(action==='cancel'){PENDING_IMPORT=null;document.getElementById('dupRisk').style.display='none';return;}
+  commitImport(e,action==='skip'?'skip':'all');
+}
+let PENDING_IMPORT=null;
+async function importMonth(m,input){
+  const fs=[...input.files];if(!fs.length)return;
+  const entries=[];
+  for(const f of fs){
+    try{
+      const rows=parseCSV(await f.text());
+      if(rows.length<2||String(rows[0][1]||'').indexOf('负责人')<0)throw new Error('未识别到「负责人」表头');
+      const data=rows.slice(1).map(r=>{r._month=m;r._file=f.name;return r;});
+      entries.push({m,name:f.name,rows:data});
+    }catch(err){alert(f.name+' 导入失败：'+err.message);}
+  }
+  input.value='';processImport(entries);
+}
+async function quickImport(input){
+  const fs=[...input.files];if(!fs.length)return;
+  const entries=[];
+  for(const f of fs){
+    try{
+      const rows=parseCSV(await f.text());
+      if(rows.length<2||String(rows[0][1]||'').indexOf('负责人')<0)throw new Error('未识别到「负责人」表头');
+      const buckets={};
+      rows.slice(1).forEach(r=>{
+        const dt=parseDate(String(r[4]||'').trim(),CFG.fixDate);
+        const m=(dt&&dt.m>=6&&dt.m<=12)?dt.m:11;
+        r._month=m;r._file=f.name;(buckets[m]??=[]).push(r);
+      });
+      Object.keys(buckets).forEach(m=>entries.push({m:+m,name:f.name+'（'+m+'月部分）',rows:buckets[m]}));
+    }catch(err){alert(f.name+' 导入失败：'+err.message);}
+  }
+  input.value='';processImport(entries);
+}
+async function dropFile(m,i){
+  const f=DB[m][i];if(!f)return;
+  if(!confirm('确认移除「'+f.name+'」的全部记录？此操作不可撤销。'))return;
+  const ids=f.rows.map(r=>r._cloudId).filter(Boolean);
+  try{
+    await deleteCloudIds(ids);
+    await loadFromCloud();render();
+    alert('已从云端移除该文件的记录。');
+  }catch(err){alert('移除失败：'+err.message);}
+}
+async function clearAll(){
+  const n=allRows().length;
+  if(!n){alert('当前没有数据。');return;}
+  if(!confirm('确认清空云端全部 '+n+' 条记录？所有成员都将看不到数据，且不可撤销。'))return;
+  try{
+    const ids=allRows().map(r=>r._cloudId).filter(Boolean);
+    await deleteCloudIds(ids);
+    await loadFromCloud();CFG.months=[];CFG.persons=[];CFG.group='';render();
+    alert('云端数据已清空。');
+  }catch(err){alert('清空失败：'+err.message);}
+}
+function scopeMonths(){
+  if(CFG.months.length)return CFG.months.slice();
+  return (ST.months||[]).slice();
+}
+function monthLabel(ms){
+  ms=ms||CFG.months;
+  return ms.length?ms.map(m=>m+'月').join('、'):'全部月份';
+}
+function personLabel(){
+  if(!CFG.persons.length)return '全部人员';
+  const base=CFG.persons.length<=3?CFG.persons.join('、'):CFG.persons.slice(0,3).join('、')+' 等 '+CFG.persons.length+' 人';
+  return CFG.group?('分组「'+CFG.group+'」：'+base):base;
+}
+function dataPersons(){
+  const set=new Set();
+  allRows().forEach((r,idx)=>{const c=Common.classifyRow(r,idx,CFG);if(c)set.add(c.pkey);});
+  return [...set].sort((a,b)=>a.localeCompare(b,'zh'));
+}
+function dataMonths(){
+  const set=new Set();
+  allRows().forEach((r,idx)=>{const c=Common.classifyRow(r,idx,CFG);if(c)set.add(c.mo);});
+  return [...set].sort((a,b)=>a-b);
+}
+function filteredRows(){
+  const rows=allRows();
+  if(!CFG.persons.length)return rows;
+  const set=new Set(CFG.persons);
+  return rows.filter(r=>{
+    const owner=String(r[1]==null?'':r[1]).trim();
+    if(!owner)return false;
+    return set.has(owner.split('-')[0].replace(/-+$/,''));
+  });
+}
+let PERSON_ALL=[];
+const PF=Common.personFilter({cfg:CFG,onChange:()=>render()});
+function renderPersonFilter(allP){
+  PERSON_ALL=allP||[];
+  PF.render(PERSON_ALL);
+}
+
+function render(){
+  renderImportGrid();
+  renderDupHealth();
+  applyImportFold();
+  const rowsAll=allRows(),hasData=rowsAll.length>0;
+  document.getElementById('resultArea').style.display=hasData?'':'none';
+  document.getElementById('emptyState').style.display=hasData?'none':'';
+  ['exportXlsBtn','exportHtmlBtn','exportCsvBtn'].forEach(id=>document.getElementById(id).disabled=!hasData);
+  document.getElementById('srcName').textContent='数据源：'+CFG.srcName;
+  document.getElementById('dataState').textContent=hasData?('已导入 '+rowsAll.length+' 条记录'):'等待导入月度数据';
+  const allP=hasData?dataPersons():[];
+  const allM=hasData?dataMonths():[];
+  CFG.persons=CFG.persons.filter(p=>allP.includes(p));
+  CFG.months=CFG.months.filter(m=>allM.includes(m)).sort((a,b)=>a-b);
+  renderPersonFilter(allP);
+  if(!hasData){
+    ST={};
+    document.getElementById('monthSeg').innerHTML='';
+    document.getElementById('scopeBadge').textContent='当前：全部月份';
+    return;
+  }
+  ST=compute(filteredRows());
+  const {map,perfMap,typeMap,pMap,pPerfMap,pTypeMap,ownerParts,months,persons,personList,meta}=ST;
+  const scope=scopeMonths();
+  const cols=CFG.months.length?scope:months;
+  const multiCompare=CFG.months.length>=2;
+
+  // 月份多选按钮
+  document.getElementById('monthSeg').innerHTML=
+    `<button data-month="all" class="${CFG.months.length?'':'on allbtn'}">全部</button>`+
+    allM.map(m=>`<button data-month="${m}" class="${CFG.months.includes(m)?'on':''}">${m}月</button>`).join('');
+  document.querySelectorAll('#monthSeg button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.month==='all'){CFG.months=[];}
+    else{
+      const m=+b.dataset.month;
+      if(!CFG.months.length){CFG.months=[m];}
+      else{
+        const i=CFG.months.indexOf(m);
+        if(i>=0)CFG.months.splice(i,1);else CFG.months.push(m);
+        CFG.months.sort((a,b)=>a-b);
+      }
+    }
+    render();
+  });
+  const singleMonth=CFG.months.length===1?CFG.months[0]:null;
+  document.getElementById('scopeBadge').textContent='当前：'+
+    (CFG.months.length
+      ? (singleMonth?'仅 '+singleMonth+' 月（单月统计）':monthLabel()+'（对比 '+CFG.months.length+' 个月）')
+      : '全部月份（'+scope.length+' 个月）')+
+    (CFG.persons.length?' · '+(CFG.group?'分组 '+CFG.group+'（'+CFG.persons.length+' 人）':'人员：'+CFG.persons.length+' 人'):'');
+
+  // 按筛选范围聚合
+  let sSite=0,sPerf=0,lateBz=0,tJy=0,tBz=0,tAI=0;
+  persons.forEach(p=>scope.forEach(m=>{
+    sSite+=map[p][m]||0;sPerf+=perfMap[p][m]||0;
+    const tm=(typeMap[p]&&typeMap[p][m])||{};
+    tJy+=tm.jy||0;tBz+=tm.bz||0;tAI+=tm.AI||0;lateBz+=tm.late||0;
+  }));
+  const active=persons.filter(p=>scope.some(m=>(map[p][m]||0)>0)).length;
+  const allSiteMonth={};months.forEach(m=>allSiteMonth[m]=persons.reduce((s,p)=>s+(map[p][m]||0),0));
+  const peak=scope.reduce((a,m)=>((allSiteMonth[m]||0)>(allSiteMonth[a]||0)?m:a),scope[0]||months[0]);
+  ST.summary={sSite,sPerf,lateBz,tJy,tBz,tAI,scope,cols,active,peak,allSiteMonth};
+
+  document.getElementById('rules').innerHTML=
+    `<span class="rule">简易站 <b>${RULE.jy} 个 = 系数 1</b>（每个 +1/${RULE.jy}）</span>`+
+    `<span class="rule">AI 标准 <b>${RULE.AI} 个 = 系数 1</b>（每个 +1/${RULE.AI}）</span>`+
+    `<span class="rule">标准站 <b>${RULE.bz} 个 = 系数 1</b>（11月25日及前）</span>`+
+    `<span class="rule alt">11月25日后 标准站 <b>${RULE.bzLate} 个 = 系数 1</b>（每个 +1/${RULE.bzLate}）</span>`;
+
+  const sixth=singleMonth===null
+    ?['峰值月份',(peak||0)+'月',(allSiteMonth[peak]||0)+' 个','']
+    :['标准站(3:1)',lateBz,'个','amber'];
+  document.getElementById('kpis').innerHTML=[
+    ['完成站点（筛选范围）',sSite,'个','acc'],
+    ['绩效系数（筛选范围）',money(sPerf),'','amber'],
+    ['覆盖自然月',scope.length,'个月',''],
+    [CFG.mode==='person'?'参与人数':'负责人类型',active,'个',''],
+    ['月均完成',Math.round(sSite/(scope.length||1)),'个/月',''],
+    sixth,
+  ].map(k=>`<div class="kpi ${k[3]}"><div class="lbl">${k[0]}</div><div class="val">${k[1]}<small>${k[2]}</small></div></div>`).join('');
+
+  // 各交叉表按「所选月份合计从多到少」排序；多选时只展示所选月份列
+  const totalPerf=p=>cols.reduce((s,m)=>s+(perfMap[p][m]||0),0);
+  const typeSum=(p,k)=>cols.reduce((s,m)=>s+(((typeMap[p]&&typeMap[p][m])||{})[k]||0),0);
+  const byTotal=(fn)=>[...persons].sort((a,b)=>fn(b)-fn(a)||a.localeCompare(b));
+  const perfOrder=byTotal(totalPerf).filter(p=>totalPerf(p)>0);
+  const jyOrder=byTotal(p=>typeSum(p,'jy')).filter(p=>typeSum(p,'jy')>0);
+  const aiOrder=byTotal(p=>typeSum(p,'AI')).filter(p=>typeSum(p,'AI')>0);
+  const bzOrder=byTotal(p=>typeSum(p,'bz')).filter(p=>typeSum(p,'bz')>0);
+
+  renderMonthCompare(scope,multiCompare);
+  drawDetail(personList,scope,pMap,pPerfMap,pTypeMap,ownerParts,sSite,sPerf);
+  drawMonths(months,allSiteMonth,scope);
+  drawRank(persons,map,perfMap,scope,multiCompare);
+  drawPerfTable(perfOrder,cols,perfMap,typeMap);
+  drawTypeMatrix('matrixJy','jy',jyOrder,cols,typeMap);
+  drawTypeMatrix('matrixAi','AI',aiOrder,cols,typeMap);
+  drawTypeMatrix('matrixBz','bz',bzOrder,cols,typeMap);
+  applyTypeFilter();
+
+  const w=meta.anomalies.length?`<span class="warn">已修正异常日期 ${meta.anomalies.length} 条：${meta.anomalies.slice(0,3).join('，')}</span>`:'';
+  const b=lateBz?`<span class="warn">筛选范围内适用「3:1」的标准站 ${lateBz} 个</span>`:'';
+  document.getElementById('perfNotes').innerHTML=
+    `<b>绩效口径：</b>绩效系数 = 简易站数/${RULE.jy} + AI 数/${RULE.AI} + 标准站系数（`+
+    `11月${CFG.boundary==='ge25'?'25日及起':'26日起'}每个按 1/${RULE.bzLate}，其余每个按 1/${RULE.bz}）。${b}<br>`+
+    `<b>筛选范围：</b>月份 ${monthLabel()} · 人员 ${personLabel()}；多选时交叉表仅展示所选月份列，合计与排序均按所选范围计算，各自然月数值独立不跨月相加。`;
+  document.getElementById('notes').innerHTML=
+    `<b>类型筛选：</b>上方按钮控制显示哪些站点表——默认只显示简易站，勾选 AI 标准站人工介入 / 标准站即可追加，最多三张同时显示；三种导出均同步按勾选类型输出。<br>`+
+    `<b>分表统计：</b>各类型独立成表、互不混合；每表按所选月份合计从多到少排序，并高亮所选月列。一条记录只计入其所属类型。<br>`+
+    `<b>数据概况：</b>有效完成记录 <b>${meta.records}</b> 条；空白分隔行 ${meta.empty} 行、无负责人 ${meta.noPerson} 行、无日期 ${meta.noDate} 行已自动跳过。${w}<br>`+
+    `<b>类型构成：</b>简易 ${tJy} / 标准 ${tBz} / AI ${tAI}（当前筛选范围）。<br>`+
+    `<b>更多维度：</b>站点类型绩效构成 / 类型绩效对比 / 周度完成统计已移至「📊 多维分析」页面。`;
+  document.getElementById('rankHint').textContent=
+    (multiCompare
+      ? '按所选月合计排序 · 各自然月独立展示（数值不跨月相加）· '
+      : (CFG.months.length?'按 '+monthLabel():(CFG.persons.length?'按所选人员累计':'按累计')))+
+    (CFG.rank==='perf'?'绩效系数':'站点数')+'（仅统计有数据人员，跳过空数据，前 14）';
+}
+
+function ownerSummary(pkey,ownerParts){
+  const parts=ownerParts[pkey]||{};
+  const keys=Object.keys(parts).sort();
+  if(!keys.length)return '—';
+  return keys.map(k=>{
+    const suf=k.indexOf('-')>=0?k.slice(k.indexOf('-')+1).replace(/^-+/,''):'jy';
+    return `${suf} ${parts[k]}`;
+  }).join(' · ');
+}
+function drawDetail(persons,scope,pMap,pPerfMap,pTypeMap,ownerParts,sSite,sPerf){
+  const panel=document.getElementById('detailPanel');
+  if(CFG.months.length!==1){panel.style.display='none';return;}
+  panel.style.display='';
+  const m=CFG.months[0];
+  const rows=persons.filter(p=>(pMap[p][m]||0)>0).map(p=>{
+    const tm=(pTypeMap[p]&&pTypeMap[p][m])||{};
+    return {p,jy:tm.jy||0,early:tm.early||0,late:tm.late||0,AI:tm.AI||0,
+            site:pMap[p][m]||0,perf:pPerfMap[p][m]||0};
+  }).sort((a,b)=>b.perf-a.perf||b.site-a.site);
+  const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
+  rows.forEach(r=>{t.jy+=r.jy;t.early+=r.early;t.late+=r.late;t.AI+=r.AI;t.site+=r.site;t.perf+=r.perf;});
+  document.getElementById('detailTitle').textContent=m+' 月人员明细（'+rows.length+' 人）';
+  let h='<thead><tr><th>排名</th><th>人员</th><th>简易站</th><th>标准站(≤25日)</th><th>标准站(>25日)</th><th>AI 标准站人工介入</th><th>站点合计</th><th>绩效系数</th><th>负责人构成</th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{
+    const medal=i<3?['🥇','🥈','🥉'][i]:(i+1);
+    h+=`<tr><td>${medal}</td><td>${r.p}</td><td>${r.jy||'·'}</td><td>${r.early||'·'}</td><td>${r.late||'·'}</td><td>${r.AI||'·'}</td><td><b>${r.site}</b></td><td><b style="color:#d97706">${money(r.perf)}</b></td><td style="text-align:left;color:#6b7280;font-size:11.5px">${ownerSummary(r.p,ownerParts)}</td></tr>`;
+  });
+  h+=`</tbody><tfoot><tr><td colspan="2">合计</td><td>${t.jy}</td><td>${t.early}</td><td>${t.late}</td><td>${t.AI}</td><td>${t.site}</td><td>${money(t.perf)}</td><td></td></tr></tfoot>`;
+  document.getElementById('detailTable').innerHTML=h;
+  document.getElementById('detailNotes').innerHTML=
+    `<b>同一人数据已合并：</b>每人一行，简易/标准/AI 各类站点与其绩效汇总在同一行；「负责人构成」列出该人名下各类型来源数量。<br>`+
+    `<b>核对：</b>站点合计 ${t.site} 个 = 简易 ${t.jy} + 标准 ${t.early+t.late} + AI ${t.AI}；`+
+    `绩效 ${money(t.perf)} = ${t.jy}/${RULE.jy} + ${t.AI}/${RULE.AI} + ${t.early}/${RULE.bz} + ${t.late}/${RULE.bzLate} = `+
+    `${money(t.jy/RULE.jy+t.AI/RULE.AI+t.early/RULE.bz+t.late/RULE.bzLate)}。`;
+}
+
+function drawMonths(months,mt,scope){
+  const W=680,H=300,L=48,R=16,T=18,B=42,cw=W-L-R,ch=H-T-B;
+  const max=Math.max(...months.map(m=>mt[m]),1);
+  let s='';
+  for(let i=0;i<=4;i++){
+    const y=T+ch-ch*i/4;
+    s+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#eef0f6"/>`;
+    s+=`<text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#9ca3af">${Math.round(max*i/4)}</text>`;
+  }
+  const bw=cw/months.length,bar=Math.min(bw*0.56,46);
+  const sel=CFG.months.length?(scope||[]):[];
+  months.forEach((m,i)=>{
+    const h=ch*mt[m]/max,x=L+bw*i+(bw-bar)/2,y=T+ch-h;
+    const on=sel.includes(m);
+    const c1=on?'#f59e0b':'#6366f1',c2=on?'#fbbf24':'#a5b4fc';
+    s+=`<defs><linearGradient id="gm${m}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>`;
+    if(on)s+=`<rect x="${x-4}" y="${T-4}" width="${bar+8}" height="${ch+8}" rx="8" fill="#fff7ed" stroke="#fed7aa"/>`;
+    s+=`<rect x="${x}" y="${y}" width="${bar}" height="${h}" rx="5" fill="url(#gm${m})"/>`;
+    s+=`<text x="${x+bar/2}" y="${y-6}" text-anchor="middle" font-size="12" font-weight="700" fill="${on?'#b45309':'#4338ca'}">${mt[m]}</text>`;
+    s+=`<text x="${x+bar/2}" y="${H-16}" text-anchor="middle" font-size="12" fill="#6b7280">${m}月</text>`;
+  });
+  document.getElementById('chartMonth').innerHTML=s;
+}
+
+/* ===== 月份对比（各自然月独立统计，不跨月合并） ===== */
+function monthCompareRows(scope){
+  const {map,perfMap,typeMap,persons}=ST;
+  return (scope||[]).slice().sort((a,b)=>a-b).map(m=>{
+    let sites=0,perf=0,active=0,jy=0,AI=0,early=0,late=0;
+    persons.forEach(p=>{
+      const s=map[p][m]||0;
+      if(s>0)active++;
+      sites+=s;perf+=perfMap[p][m]||0;
+      const tm=(typeMap[p]&&typeMap[p][m])||{};
+      jy+=tm.jy||0;AI+=tm.AI||0;early+=tm.early||0;late+=tm.late||0;
+    });
+    return {m,sites,perf,active,jy,AI,early,late};
+  });
+}
+function monthCompareExportRows(){
+  const rows=monthCompareRows(scopeMonths());
+  const out=rows.map((r,i)=>{
+    const prev=i?rows[i-1]:null;
+    return [r.m+'月',r.sites,money(r.perf),r.active,r.jy,r.AI,r.early,r.late,
+      prev?(r.sites-prev.sites):'',prev?money(r.perf-prev.perf):''];
+  });
+  const tot=rows.reduce((a,r)=>({sites:a.sites+r.sites,perf:a.perf+r.perf,jy:a.jy+r.jy,AI:a.AI+r.AI,early:a.early+r.early,late:a.late+r.late}),{sites:0,perf:0,jy:0,AI:0,early:0,late:0});
+  const n=rows.length||1;
+  out.push(['所选合计',tot.sites,money(tot.perf),'',tot.jy,tot.AI,tot.early,tot.late,'','']);
+  out.push(['月均',(tot.sites/n).toFixed(1),money(tot.perf/n),'',(tot.jy/n).toFixed(1),(tot.AI/n).toFixed(1),(tot.early/n).toFixed(1),(tot.late/n).toFixed(1),'','']);
+  return out;
+}
+function renderMonthCompare(scope,show){
+  const panel=document.getElementById('monthComparePanel');
+  if(!show){panel.style.display='none';return;}
+  panel.style.display='';
+  const rows=monthCompareRows(scope);
+  const delta=(v,dec)=>{
+    if(v===null||v===undefined)return '<span style="color:#9ca3af">—</span>';
+    const cls=v>0?'#16a34a':v<0?'#dc2626':'#6b7280';
+    const sign=v>0?'+':'';
+    return `<span style="color:${cls};font-weight:700">${sign}${dec?money(v):v}</span>`;
+  };
+  let h='<thead><tr><th>自然月</th><th>完成站点</th><th>绩效系数</th><th>参与人数</th><th>简易站</th><th>AI 标准站人工介入</th><th>标准站(≤25日)</th><th>标准站(&gt;25日)</th><th>站点环比</th><th>绩效环比</th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{
+    const prev=i?rows[i-1]:null;
+    h+=`<tr><td>${r.m} 月</td><td><b>${r.sites}</b></td><td><b style="color:#d97706">${money(r.perf)}</b></td><td>${r.active}</td>`+
+      `<td>${r.jy||'·'}</td><td>${r.AI||'·'}</td><td>${r.early||'·'}</td><td>${r.late||'·'}</td>`+
+      `<td>${delta(prev?r.sites-prev.sites:null,false)}</td><td>${delta(prev?r.perf-prev.perf:null,true)}</td></tr>`;
+  });
+  const tot=rows.reduce((a,r)=>({sites:a.sites+r.sites,perf:a.perf+r.perf,jy:a.jy+r.jy,AI:a.AI+r.AI,early:a.early+r.early,late:a.late+r.late}),{sites:0,perf:0,jy:0,AI:0,early:0,late:0});
+  const n=rows.length||1;
+  h+=`</tbody><tfoot><tr><td>所选合计</td><td>${tot.sites}</td><td>${money(tot.perf)}</td><td>—</td><td>${tot.jy}</td><td>${tot.AI}</td><td>${tot.early}</td><td>${tot.late}</td><td colspan="2"></td></tr>`+
+    `<tr><td>月均</td><td>${(tot.sites/n).toFixed(1)}</td><td>${money(tot.perf/n)}</td><td>—</td><td>${(tot.jy/n).toFixed(1)}</td><td>${(tot.AI/n).toFixed(1)}</td><td>${(tot.early/n).toFixed(1)}</td><td>${(tot.late/n).toFixed(1)}</td><td colspan="2"></td></tr></tfoot>`;
+  document.getElementById('monthCompareTable').innerHTML=h;
+  document.getElementById('monthCompareNotes').innerHTML=
+    `<b>对比口径：</b>每个自然月独立统计完成站点、绩效系数与类型构成，不对所选月份做跨月合并；环比为「当前所选月 − 上一个所选月」（按月份先后顺序）。`;
+}
+
+function drawRank(persons,map,perfMap,scope,compare){
+  const el=document.getElementById('chartPerson');
+  const metric=CFG.rank==='perf'?perfMap:map;
+  const val=(p,m)=>(metric[p]&&metric[p][m])||0;
+  if(compare){
+    const cols=(scope||[]).slice().sort((a,b)=>a-b);
+    const latest=cols[cols.length-1];
+    const total=p=>cols.reduce((s,m)=>s+val(p,m),0);
+    const list=persons.filter(p=>cols.some(m=>val(p,m)>0))
+      .sort((a,b)=>total(b)-total(a)||val(b,latest)-val(a,latest)||a.localeCompare(b))
+      .slice(0,14);
+    if(!list.length){
+      el.setAttribute('viewBox','0 0 560 120');
+      el.innerHTML='<text x="280" y="62" text-anchor="middle" font-size="13" fill="#9ca3af">当前筛选范围暂无人员排行数据</text>';
+      return;
+    }
+    const colors=['#4f46e5','#0ea5e9','#f59e0b','#10b981','#dc2626','#8b5cf6','#ec4899'];
+    const colorOf=m=>colors[cols.indexOf(m)%colors.length];
+    const max=Math.max(...list.flatMap(p=>cols.map(m=>val(p,m))),1);
+    const W=560,L=74,R=104,T=28,gap=10,barH=9,barGap=3;
+    const groupH=cols.length*(barH+barGap)+gap;
+    const H=T+groupH*list.length+8,plotW=W-L-R;
+    let s='';
+    cols.forEach((m,i)=>{
+      const lx=L+i*68;
+      s+=`<rect x="${lx}" y="7" width="10" height="10" rx="2" fill="${colorOf(m)}"/>`;
+      s+=`<text x="${lx+14}" y="16" font-size="11" fill="#6b7280">${m}月</text>`;
+    });
+    list.forEach((p,pi)=>{
+      const y0=T+groupH*pi;
+      s+=`<text x="${L-8}" y="${y0+groupH/2+2}" text-anchor="end" font-size="11.5" fill="#374151" font-weight="600">${esc(p)}</text>`;
+      cols.forEach((m,mi)=>{
+        const v=val(p,m);
+        const y=y0+mi*(barH+barGap);
+        const w=plotW*v/max;
+        s+=`<rect x="${L}" y="${y}" width="${plotW}" height="${barH}" rx="4" fill="#f1f3f9"/>`;
+        s+=`<rect x="${L}" y="${y}" width="${Math.max(w,2)}" height="${barH}" rx="4" fill="${colorOf(m)}"/>`;
+        const label=v?(CFG.rank==='perf'?money(v):v):'·';
+        s+=`<text x="${L+plotW+6}" y="${y+8}" font-size="10" fill="${v?'#374151':'#cbd5e1'}" font-weight="600">${m}月 ${label}</text>`;
+      });
+    });
+    el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    el.innerHTML=s;
+    return;
+  }
+  const totalVal=p=>scope.reduce((s,m)=>s+val(p,m),0);
+  const list=persons.map(p=>({p,v:totalVal(p)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v||a.p.localeCompare(b.p)).slice(0,14);
+  if(!list.length){
+    el.setAttribute('viewBox','0 0 520 120');
+    el.innerHTML='<text x="260" y="62" text-anchor="middle" font-size="13" fill="#9ca3af">当前筛选范围暂无人员排行数据</text>';
+    return;
+  }
+  const max=Math.max(...list.map(x=>x.v),1);
+  const rowH=26,T=8,L=64,R=48,W=520,H=T+rowH*list.length+8,plotW=W-L-R;
+  let s='';
+  list.forEach((it,i)=>{
+    const p=it.p,v=it.v,w=plotW*v/max,y=T+rowH*i+4;
+    const label=CFG.rank==='perf'?money(v):v;
+    s+=`<text x="${L-8}" y="${y+13}" text-anchor="end" font-size="11.5" fill="#374151" font-weight="600">${p}</text>`;
+    s+=`<rect x="${L}" y="${y+2}" width="${plotW}" height="15" rx="4" fill="#f1f3f9"/>`;
+    s+=`<rect x="${L}" y="${y+2}" width="${Math.max(w,2)}" height="15" rx="4" fill="${CFG.rank==='perf'?'#d97706':'#4f46e5'}"/>`;
+    s+=`<text x="${L+Math.max(w,2)+6}" y="${y+14}" font-size="11" fill="#6b7280" font-weight="600">${label}</text>`;
+  });
+  el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  el.innerHTML=s;
+}
+
+function heatColor(v,max,warm){
+  if(!v)return 'background:#fafbff;color:#cbd5e1';
+  const t=Math.min(v/max,1);
+  if(warm){
+    if(t>0.66)return `background:rgba(217,119,6,${0.16+0.6*t});color:#fff`;
+    if(t>0.3)return `background:rgba(251,191,36,${0.2+0.5*t});color:#78350f`;
+    return `background:rgba(254,243,199,${0.4+0.5*t});color:#92400e`;
+  }
+  if(t>0.66)return `background:rgba(79,70,229,${0.18+0.62*t});color:#fff`;
+  if(t>0.3)return `background:rgba(129,140,248,${0.2+0.5*t});color:#312e81`;
+  return `background:rgba(199,210,254,${0.35+0.5*t});color:#3730a3`;
+}
+function hl(m){return CFG.months.length&&CFG.months.includes(m)?' hlcol':'';}
+function drawPerfTable(persons,months,perfMap,typeMap){
+  const flat=[];persons.forEach(p=>months.forEach(m=>flat.push(perfMap[p][m]||0)));
+  const maxCell=Math.max(...flat,0.0001);
+  let h='<thead><tr><th>人员</th>'+months.map(m=>`<th class="${hl(m)}">${m}月</th>`).join('')+'<th>合计</th></tr></thead><tbody>';
+  persons.forEach(p=>{
+    const tot=months.reduce((s,m)=>s+(perfMap[p][m]||0),0);
+    h+=`<tr><td>${p}</td>`+months.map(m=>{
+      const v=perfMap[p][m]||0,tm=(typeMap[p]&&typeMap[p][m])||{};
+      const tip=`简易${tm.jy||0} · 标准${tm.bz||0}(早${tm.early||0}/晚${tm.late||0}) · AI${tm.AI||0}`;
+      return `<td class="heat${hl(m)}" title="${tip}" style="${heatColor(v,maxCell,true)}">${v?money(v):'·'}</td>`;
+    }).join('')+`<td><b>${money(tot)}</b></td></tr>`;
+  });
+  const pt=months.map(m=>persons.reduce((s,p)=>s+(perfMap[p][m]||0),0));
+  h+='</tbody><tfoot><tr><td>合计</td>'+pt.map((v,i)=>`<td class="${hl(months[i])}">${money(v)}</td>`).join('')+`<td>${money(pt.reduce((a,b)=>a+b,0))}</td></tr></tfoot>`;
+  document.getElementById('perfTable').innerHTML=h;
+}
+function drawTypeMatrix(tableId,typeKey,persons,months,typeMap){
+  const val=(p,m)=>{const tm=(typeMap[p]&&typeMap[p][m])||{};return tm[typeKey]||0;};
+  const flat=[];persons.forEach(p=>months.forEach(m=>flat.push(val(p,m))));
+  const maxCell=Math.max(...flat,1);
+  let h='<thead><tr><th>人员</th>'+months.map(m=>`<th class="${hl(m)}">${m}月</th>`).join('')+'<th>合计</th></tr></thead><tbody>';
+  persons.forEach(p=>{
+    const tot=months.reduce((s,m)=>s+val(p,m),0);
+    h+=`<tr><td>${p}</td>`+months.map(m=>{
+      const v=val(p,m);
+      return `<td class="heat${hl(m)}" style="${heatColor(v,maxCell,false)}">${v||'·'}</td>`;
+    }).join('')+`<td><b>${tot}</b></td></tr>`;
+  });
+  const ct=months.map(m=>persons.reduce((s,p)=>s+val(p,m),0));
+  h+='</tbody><tfoot><tr><td>合计</td>'+ct.map((v,i)=>`<td class="${hl(months[i])}">${v}</td>`).join('')+`<td>${ct.reduce((a,b)=>a+b,0)}</td></tr></tfoot>`;
+  document.getElementById(tableId).innerHTML=h;
+}
+function applyTypeFilter(){
+  const mapId={jy:'subJy',AI:'subAi',bz:'subBz'};
+  Object.keys(mapId).forEach(k=>{
+    document.getElementById(mapId[k]).style.display=CFG.types.includes(k)?'':'none';
+  });
+  document.querySelectorAll('#typeSeg button').forEach(b=>{
+    b.classList.toggle('on',CFG.types.includes(b.dataset.type));
+  });
+  document.getElementById('typeScope').textContent=
+    '当前显示：'+CFG.types.map(k=>TYPE_LABEL[k]).join(' + ')+`（${CFG.types.length}/3）`;
+}
+
+function typePerfExportRows(){
+  const scope=scopeMonths();
+  const t=Common.typePerfFromST(ST,scope);
+  const total=t.jy.perf+t.AI.perf+t.bz.perf;
+  const rows=[
+    ['简易站',t.jy.count,money(t.jy.perf),total?(t.jy.perf/total*100).toFixed(1)+'%':'0%','15个=系数1'],
+    ['AI 标准站人工介入',t.AI.count,money(t.AI.perf),total?(t.AI.perf/total*100).toFixed(1)+'%':'0%','10个=系数1'],
+    ['标准站（≤25日）',t.bz.early,money(t.bz.early/RULE.bz),total?(t.bz.early/RULE.bz/total*100).toFixed(1)+'%':'0%','1个=系数1'],
+    ['标准站（26日起）',t.bz.late,money(t.bz.late/RULE.bzLate),total?(t.bz.late/RULE.bzLate/total*100).toFixed(1)+'%':'0%','3个=系数1'],
+  ];
+  rows.push(['合计',t.jy.count+t.AI.count+t.bz.count,money(total),'100%','']);
+  return {rows,sites:t.jy.count+t.AI.count+t.bz.count,perf:total};
+}
+function weeklyExportRows(){
+  const weekly=Common.buildWeekly(filteredRows(),CFG,scopeMonths());
+  const rows=weekly.map(w=>['第'+w.weekLabel.replace('第','').replace('周','')+'周',w.range,w.jy,w.AI,w.early,w.late,w.sites,money(w.perf)]);
+  const tot=weekly.reduce((a,w)=>({jy:a.jy+w.jy,AI:a.AI+w.AI,early:a.early+w.early,late:a.late+w.late,sites:a.sites+w.sites,perf:a.perf+w.perf}),{jy:0,AI:0,early:0,late:0,sites:0,perf:0});
+  rows.push(['合计','',tot.jy,tot.AI,tot.early,tot.late,tot.sites,money(tot.perf)]);
+  return {rows,weekly};
+}
+function buildExportData(){
+  const {map,perfMap,typeMap,pMap,pPerfMap,pTypeMap,ownerParts,months,persons,personList}=ST;
+  const cols=scopeMonths().filter(m=>months.includes(m));
+  const useMonths=cols.length?cols:months;
+  const descBy=fn=>[...persons].sort((a,b)=>fn(b)-fn(a)||a.localeCompare(b));
+  const typeTotal=k=>p=>useMonths.reduce((s,m)=>s+(((typeMap[p]&&typeMap[p][m])||{})[k]||0),0);
+  const perfOrder=descBy(p=>useMonths.reduce((s,m)=>s+(perfMap[p][m]||0),0))
+    .filter(p=>useMonths.some(m=>(perfMap[p][m]||0)>0));
+  const orders={
+    jy:descBy(typeTotal('jy')).filter(p=>useMonths.some(m=>((typeMap[p]&&typeMap[p][m])||{}).jy)),
+    AI:descBy(typeTotal('AI')).filter(p=>useMonths.some(m=>((typeMap[p]&&typeMap[p][m])||{}).AI)),
+    bz:descBy(typeTotal('bz')).filter(p=>useMonths.some(m=>((typeMap[p]&&typeMap[p][m])||{}).bz)),
+  };
+  const personOrder=[...personList].sort((a,b)=>{
+    const f=p=>useMonths.reduce((s,m)=>s+(pPerfMap[p][m]||0),0);
+    return f(b)-f(a)||a.localeCompare(b);
+  });
+  return {map,perfMap,typeMap,pMap,pPerfMap,pTypeMap,ownerParts,months:useMonths,persons,personList,perfOrder,orders,personOrder};
+}
+function numMax(rows,skipLast){
+  let mx=0;rows.forEach((r,i)=>{if(skipLast&&i===rows.length-1)return;r.forEach(v=>{const n=parseFloat(v);if(!isNaN(n)&&n>mx)mx=n;});});return mx;
+}
+function xlsTable(title,note,headers,rows,opts={}){
+  const cols=headers.length;
+  let h='<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Microsoft YaHei,Arial;color:#1f2937;font-size:11px">';
+  h+=`<tr><td colspan="${cols}" style="background:#312e81;color:#fff;font-size:14px;font-weight:bold;padding:8px 10px">${esc(title)}</td></tr>`;
+  if(note)h+=`<tr><td colspan="${cols}" style="background:#eef2ff;color:#4338ca;font-size:10px;padding:5px 10px">${esc(note)}</td></tr>`;
+  h+='<tr>'+headers.map(x=>`<th style="background:#4f46e5;color:#fff;font-weight:bold;border:1px solid #d7dbe3;padding:6px 8px;text-align:center">${esc(x)}</th>`).join('')+'</tr>';
+  rows.forEach((r,i)=>{
+    const isTotal=opts.totalRow&&i===rows.length-1;
+    h+='<tr>'+r.map(v=>{
+      const num=(typeof v==='number')||(typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v));
+      let bg=isTotal?'#fef3c7':(i%2?'#f8f9fc':'#ffffff');
+      if(opts.heat&&!isTotal&&num&&opts.max>0){const t=Math.min(1,parseFloat(v)/opts.max);bg=`rgb(${Math.round(240-185*t)},${Math.round(246-190*t)},${Math.round(255-110*t)})`;}
+      return `<td style="border:1px solid #d7dbe3;padding:5px 8px;background:${bg};text-align:${num?'right':'left'};${isTotal?'font-weight:bold;':''}">${v==null?'':esc(String(v))}</td>`;
+    }).join('')+'</tr>';
+  });
+  return h+'</table>';
+}
+function downloadBlob(content,mime,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type:mime}));
+  a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+function stamp(){return new Date().toISOString().slice(0,10);}
+function detailRows(){
+  const out=[];
+  const sc=scopeMonths();
+  filteredRows().forEach(r=>{
+    const owner=String(r[1]||'').trim(),ds=String(r[4]||'').trim();
+    if(!owner)return;
+    const dt=parseDate(ds,CFG.fixDate);if(!dt)return;
+    const type=getType(owner),m=(CFG.useFileMonth&&r._month)?r._month:dt.m;
+    if(CFG.months.length&&!sc.includes(m))return;
+    let coef=1/RULE.jy;
+    if(type==='AI')coef=1/RULE.AI;
+    else if(type==='bz')coef=(m===11&&(CFG.boundary==='ge25'?dt.d>=25:dt.d>25))?1/RULE.bzLate:1/RULE.bz;
+    out.push([m,owner.split('-')[0].replace(/-+$/,''),owner,TYPE_LABEL[type],m+'月',ds,String(r[5]||'').trim(),money(coef),r._file||'内置数据']);
+  });
+  return out.sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])||a[5].localeCompare(b[5]));
+}
+function exportXLS(){
+  if(!(window.AUTH&&AUTH.role==='admin')){alert('只读成员仅可查看统计，不能导出。');return;}
+  const d=buildExportData(),S=ST.summary,months=d.months;
+  const sheets=[];
+  const ov=[['建站成果统计报表',''],['生成时间',new Date().toLocaleString('zh-CN')],
+    ['月份筛选',monthLabel()],
+    ['人员筛选',personLabel()],
+    ['站点类型筛选',CFG.types.map(k=>TYPE_LABEL[k]).join(' + ')],
+    ['人员口径',CFG.mode==='person'?'按人员汇总':'按负责人+类型'],
+    ['绩效规则','简易/15 + AI/10 + 标准/1（11月26日起标准/3）'],
+    ['标准站分界',CFG.boundary==='gt25'?'26日起按3:1':'25日及起按3:1'],
+    ['异常日期修正',CFG.fixDate?'开启':'关闭'],
+    ['数据来源',fileCount()+' 个文件 / '+allRows().length+' 条原始行'],
+    ['',''],['核心指标','数值'],
+    ['总完成站点',S.sSite],['总绩效系数',money(S.sPerf)],['覆盖自然月',S.scope.length],
+    ['参与人数',S.active],['月均完成',Math.round(S.sSite/(S.scope.length||1))],
+    ['月峰值',S.peak+'月（'+S.allSiteMonth[S.peak]+'个）'],
+    ['简易 / AI / 标准',S.tJy+' / '+S.tAI+' / '+S.tBz]];
+  sheets.push({name:'概览',html:xlsTable('建站成果统计 · 概览','按当前筛选条件生成 · 可用 Excel 另存为 .xlsx',['项目','内容 / 数值'],ov)});
+  if(CFG.months.length>=2){
+    sheets.push({name:'月份对比',html:xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并；环比为与上一个所选月比较',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比'],monthCompareExportRows())});
+  }
+  if(CFG.months.length===1){
+    const m=CFG.months[0];
+    const rows=d.personOrder.filter(p=>(d.pMap[p][m]||0)>0).map((p,i)=>{
+      const tm=(d.pTypeMap[p]&&d.pTypeMap[p][m])||{};
+      return [i+1,p,tm.jy||0,tm.early||0,tm.late||0,tm.AI||0,d.pMap[p][m]||0,money(d.pPerfMap[p][m]||0),ownerSummary(p,d.ownerParts)];
+    });
+    const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
+    rows.forEach(r=>{t.jy+=r[2];t.early+=r[3];t.late+=r[4];t.AI+=r[5];t.site+=r[6];t.perf+=parseFloat(r[7]);});
+    rows.push(['合计','',t.jy,t.early,t.late,t.AI,t.site,money(t.perf),'']);
+    sheets.push({name:'单月明细',html:xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})});
+  }
+  {
+    const rows=d.perfOrder.map(p=>{
+      const v=months.map(m=>d.perfMap[p][m]||0);
+      const tv=k=>months.reduce((s,m)=>s+(((d.typeMap[p]&&d.typeMap[p][m])||{})[k]||0),0);
+      return [p,...v.map(money),money(v.reduce((a,b)=>a+b,0)),`jy ${tv('jy')} · 标准 ${tv('bz')} · AI ${tv('AI')}`];
+    });
+    const ct=months.map(m=>d.persons.reduce((s,p)=>s+(d.perfMap[p][m]||0),0));
+    rows.push(['合计',...ct.map(money),money(ct.reduce((a,b)=>a+b,0)),'']);
+    sheets.push({name:'绩效交叉表',html:xlsTable('绩效系数交叉表（月 × 人）','按合计从多到少 · 悬停色阶表示数值高低',['人员',...months.map(m=>m+'月'),'合计','类型构成'],rows,{totalRow:true,heat:true,max:numMax(rows,true)})});
+  }
+  CFG.types.forEach(k=>{
+    const tv=(p,m)=>{const tm=(d.typeMap[p]&&d.typeMap[p][m])||{};return tm[k]||0;};
+    const rows=d.orders[k].map(p=>{const v=months.map(m=>tv(p,m));return [p,...v,v.reduce((a,b)=>a+b,0)];});
+    const ct=months.map(m=>d.persons.reduce((s,p)=>s+tv(p,m),0));
+    rows.push(['合计',...ct,ct.reduce((a,b)=>a+b,0)]);
+    sheets.push({name:TYPE_LABEL[k]+'表',html:xlsTable(TYPE_LABEL[k]+'完成量（月 × 人）','按合计从多到少 · 一条记录只计入一个类型',['人员',...months.map(m=>m+'月'),'合计'],rows,{totalRow:true,heat:true,max:numMax(rows,true)})});
+  });
+  {
+    const tp=typePerfExportRows();
+    sheets.push({name:'类型绩效',html:xlsTable('站点类型绩效对比','当前筛选范围 · 按类型汇总完成量与绩效系数',['站点类型','完成量','绩效系数','系数占比','折算规则'],tp.rows,{totalRow:true})});
+  }
+  {
+    const wr=weeklyExportRows();
+    sheets.push({name:'周度统计',html:xlsTable('周度完成统计','按完成日期自然周（周一至周日）汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})});
+  }
+  sheets.push({name:'数据明细',html:xlsTable('原始数据明细（按月份 / 人员排序）','每行一条完成记录，可用于逐条核对',['归属月','人员','负责人','类型','月份','完成日期','审核状态','绩效系数','来源文件'],detailRows())});
+  const names=sheets.map(s=>`<x:ExcelWorksheet><x:Name>${esc(s.name)}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet>`).join('');
+  const html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8">'+
+    '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>'+names+'</x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body>'+
+    sheets.map(s=>s.html).join('\n')+'</body></html>';
+  downloadBlob('\uFEFF'+html,'application/vnd.ms-excel;charset=utf-8','建站成果统计_'+stamp()+'.xls');
+}
+function exportHTMLReport(){
+  if(!(window.AUTH&&AUTH.role==='admin')){alert('只读成员仅可查看统计，不能导出。');return;}
+  const d=buildExportData(),S=ST.summary,months=d.months;
+  const css=SHARED_CSS||'';
+  const kpi=[['完成站点（筛选范围）',S.sSite],['绩效系数（筛选范围）',money(S.sPerf)],['覆盖自然月',S.scope.length+' 个月'],['参与人数',S.active],['月均完成',Math.round(S.sSite/(S.scope.length||1))],['月峰值',S.peak+'月（'+S.allSiteMonth[S.peak]+'个）']];
+  let body='<div class="panel"><h2>核心指标</h2><div class="kpis">'+kpi.map(k=>`<div class="kpi"><div class="lbl">${esc(k[0])}</div><div class="val">${k[1]}</div></div>`).join('')+'</div>'+
+    '<div class="notes"><b>筛选条件：</b>月份 '+monthLabel()+' · 人员 '+personLabel()+' · 站点类型 '+(CFG.types.map(k=>TYPE_LABEL[k]).join(' + '))+' · 人员口径 '+(CFG.mode==='person'?'按人员汇总':'按负责人+类型')+'<br>'+
+    '<b>绩效规则：</b>简易站 15个=1 · AI 标准站人工介入 10个=1 · 标准站 1个=1（11月26日起 3个=1）· 异常日期修正 '+(CFG.fixDate?'开启':'关闭')+'</div></div>';
+  const rankEl=document.getElementById('chartPerson');
+  const rankVb=rankEl.getAttribute('viewBox')||'0 0 520 420';
+  body+='<div class="grid2"><div class="panel"><h2>月度完成趋势</h2><svg viewBox="0 0 680 300">'+document.getElementById('chartMonth').innerHTML+'</svg></div>'+
+    '<div class="panel"><h2>人员排行</h2><div style="max-height:520px;overflow:auto"><svg viewBox="'+esc(rankVb)+'">'+rankEl.innerHTML+'</svg></div></div></div>';
+  if(CFG.months.length>=2){
+    body+='<div class="panel"><h2>月份对比</h2><div class="tablewrap">'+xlsTable('月份对比（各自然月独立统计）','所选月份分别统计，不跨月合并',['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比'],monthCompareExportRows())+'</div></div>';
+  }
+  if(CFG.months.length===1){
+    const m=CFG.months[0];
+    const rows=d.personOrder.filter(p=>(d.pMap[p][m]||0)>0).map((p,i)=>{
+      const tm=(d.pTypeMap[p]&&d.pTypeMap[p][m])||{};
+      return [i+1,p,tm.jy||0,tm.early||0,tm.late||0,tm.AI||0,d.pMap[p][m]||0,money(d.pPerfMap[p][m]||0),ownerSummary(p,d.ownerParts)];
+    });
+    const t={jy:0,early:0,late:0,AI:0,site:0,perf:0};
+    rows.forEach(r=>{t.jy+=r[2];t.early+=r[3];t.late+=r[4];t.AI+=r[5];t.site+=r[6];t.perf+=parseFloat(r[7]);});
+    rows.push(['合计','',t.jy,t.early,t.late,t.AI,t.site,money(t.perf),'']);
+    body+='<div class="panel"><h2>'+m+'月 人员明细</h2><div class="tablewrap">'+xlsTable(m+'月 人员明细（同一人已合并）','按绩效系数降序',['排名','人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成'],rows,{totalRow:true})+'</div></div>';
+  }
+  {
+    const rows=d.perfOrder.map(p=>{
+      const v=months.map(m=>d.perfMap[p][m]||0);
+      const tv=k=>months.reduce((s,m)=>s+(((d.typeMap[p]&&d.typeMap[p][m])||{})[k]||0),0);
+      return [p,...v.map(money),money(v.reduce((a,b)=>a+b,0)),`jy ${tv('jy')} · 标准 ${tv('bz')} · AI ${tv('AI')}`];
+    });
+    const ct=months.map(m=>d.persons.reduce((s,p)=>s+(d.perfMap[p][m]||0),0));
+    rows.push(['合计',...ct.map(money),money(ct.reduce((a,b)=>a+b,0)),'']);
+    body+='<div class="panel"><h2>绩效系数交叉表</h2><div class="tablewrap">'+xlsTable('绩效系数交叉表（月 × 人）','按合计从多到少',['人员',...months.map(m=>m+'月'),'合计','类型构成'],rows,{totalRow:true,heat:true,max:numMax(rows,true)})+'</div></div>';
+  }
+  CFG.types.forEach(k=>{
+    const tv=(p,m)=>{const tm=(d.typeMap[p]&&d.typeMap[p][m])||{};return tm[k]||0;};
+    const rows=d.orders[k].map(p=>{const v=months.map(m=>tv(p,m));return [p,...v,v.reduce((a,b)=>a+b,0)];});
+    const ct=months.map(m=>d.persons.reduce((s,p)=>s+tv(p,m),0));
+    rows.push(['合计',...ct,ct.reduce((a,b)=>a+b,0)]);
+    body+='<div class="panel"><h2>'+TYPE_LABEL[k]+'完成量</h2><div class="tablewrap">'+xlsTable(TYPE_LABEL[k]+'完成量（月 × 人）','按合计从多到少',['人员',...months.map(m=>m+'月'),'合计'],rows,{totalRow:true,heat:true,max:numMax(rows,true)})+'</div></div>';
+  });
+  {
+    const tp=typePerfExportRows();
+    body+='<div class="panel"><h2>站点类型绩效对比</h2><div class="tablewrap">'+xlsTable('站点类型绩效对比','当前筛选范围',['站点类型','完成量','绩效系数','系数占比','折算规则'],tp.rows,{totalRow:true})+'</div></div>';
+    const wr=weeklyExportRows();
+    body+='<div class="panel"><h2>周度完成统计</h2><div class="tablewrap">'+xlsTable('周度完成统计','按完成日期自然周汇总',['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数'],wr.rows,{totalRow:true})+'</div></div>';
+  }
+  const sources=MONTHS.filter(m=>DB[m].length).map(m=>`<span class="rule">${m}月：${DB[m].length} 文件 / ${DB[m].reduce((s,f)=>s+f.rows.length,0)} 条</span>`).join('');
+  body+='<div class="panel"><h2>数据来源与明细</h2><div class="rules">'+sources+'</div><details style="margin-top:10px"><summary style="cursor:pointer;color:#4f46e5;font-weight:600">展开原始数据明细（'+detailRows().length+' 条）</summary><div class="tablewrap" style="margin-top:8px">'+xlsTable('原始数据明细','每行一条完成记录',['归属月','人员','负责人','类型','月份','完成日期','审核状态','绩效系数','来源文件'],detailRows())+'</div></details></div>';
+  const title=monthLabel()+'建站成果统计报告';
+  const html='<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+css+'\n@media print{.panel,.kpi{box-shadow:none}details{display:block}details>summary{display:none}}</style></head><body><div class="wrap"><header><div><h1>'+esc(title)+'</h1><div class="subtitle">生成时间 '+new Date().toLocaleString('zh-CN')+' · 纯本地生成</div></div></header>'+body+'<footer>建站成果统计系统 · 可打印为 PDF</footer></div></body></html>';
+  downloadBlob('\uFEFF'+html,'text/html;charset=utf-8',title+'_'+stamp()+'.html');
+}
+function exportCSV(){
+  if(!(window.AUTH&&AUTH.role==='admin')){alert('只读成员仅可查看统计，不能导出。');return;}
+  const {map,perfMap,typeMap,pMap,pPerfMap,pTypeMap,ownerParts,persons,personList}=ST;
+  const months=scopeMonths().filter(m=>ST.months.includes(m));
+  const lines=[['建站成果统计导出'],['筛选月份',monthLabel()],['筛选人员',personLabel()],['统计口径','绩效=简易/15+AI/10+标准(11月25日后 3:1)'],['']];
+  if(CFG.months.length===1){
+    const m=CFG.months[0];
+    lines.push([m+'月 人员明细（同一人已合并）'],['人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数','负责人构成']);
+    personList.filter(p=>(pMap[p][m]||0)>0).map(p=>{
+      const tm=(pTypeMap[p]&&pTypeMap[p][m])||{};
+      return [p,tm.jy||0,tm.early||0,tm.late||0,tm.AI||0,pMap[p][m]||0,money(pPerfMap[p][m]||0),ownerSummary(p,ownerParts)];
+    }).sort((a,b)=>parseFloat(b[6])-parseFloat(a[6])).forEach(r=>lines.push(r));
+    lines.push(['']);
+  }
+  const descBy=(fn)=>[...persons].sort((a,b)=>fn(b)-fn(a)||a.localeCompare(b));
+  const orderedPerf=descBy(p=>months.reduce((s,m)=>s+(perfMap[p][m]||0),0))
+    .filter(p=>months.some(m=>(perfMap[p][m]||0)>0));
+  lines.push(['绩效系数（月×人，按合计降序）'],['人员',...months.map(m=>m+'月'),'合计']);
+  orderedPerf.forEach(p=>{
+    const v=months.map(m=>perfMap[p][m]||0);
+    lines.push([p,...v.map(money),money(v.reduce((a,b)=>a+b,0))]);
+  });
+  const pt=months.map(m=>persons.reduce((s,p)=>s+(perfMap[p][m]||0),0));
+  lines.push(['合计',...pt.map(money),money(pt.reduce((a,b)=>a+b,0))]);
+  lines.push(['站点类型筛选',CFG.types.map(k=>TYPE_LABEL[k]).join(' + ')]);
+  [['jy','简易站'],['AI','AI 标准站人工介入'],['bz','标准站']].filter(([k])=>CFG.types.includes(k)).forEach(([k,label])=>{
+    const tv=(p,m)=>{const tm=(typeMap[p]&&typeMap[p][m])||{};return tm[k]||0;};
+    const ord=descBy(p=>months.reduce((s,m)=>s+tv(p,m),0)).filter(p=>months.some(m=>tv(p,m)>0));
+    lines.push([''],[label+'完成量（月×人，按合计降序）'],['人员',...months.map(m=>m+'月'),'合计']);
+    ord.forEach(p=>{
+      const v=months.map(m=>tv(p,m));
+      lines.push([p,...v,v.reduce((a,b)=>a+b,0)]);
+    });
+    const ct=months.map(m=>persons.reduce((s,p)=>s+tv(p,m),0));
+    lines.push(['合计',...ct,ct.reduce((a,b)=>a+b,0)]);
+  });
+  lines.push([''],[ '站点类型绩效对比' ],['站点类型','完成量','绩效系数','系数占比','折算规则']);
+  typePerfExportRows().rows.forEach(r=>lines.push(r));
+  if(CFG.months.length>=2){
+    lines.push([''],['月份对比（各自然月独立统计，不跨月合并）'],['自然月','完成站点','绩效系数','参与人数','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点环比','绩效环比']);
+    monthCompareExportRows().forEach(r=>lines.push(r));
+  }
+  lines.push([''],['周度完成统计'],['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数']);
+  weeklyExportRows().rows.forEach(r=>lines.push(r));
+  const csv='\uFEFF'+lines.map(r=>r.join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='建站成果统计_'+monthLabel()+'_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();URL.revokeObjectURL(a.href);
+}
+
+/* ===== 事件绑定 ===== */
+document.getElementById('quickImportBtn').onclick=()=>document.getElementById('quickFile').click();
+document.getElementById('quickFile').onchange=e=>quickImport(e.target);
+document.getElementById('clearAllBtn').onclick=clearAll;
+document.getElementById('exportDupBtn').onclick=exportDupData;
+document.getElementById('dedupeBtn').onclick=dedupeAll;
+document.getElementById('useFileMonth').onchange=e=>{CFG.useFileMonth=e.target.checked;render();};
+document.getElementById('exportXlsBtn').onclick=exportXLS;
+document.getElementById('exportHtmlBtn').onclick=exportHTMLReport;
+document.getElementById('exportCsvBtn').onclick=exportCSV;
+document.getElementById('fixDate').onchange=e=>{CFG.fixDate=e.target.checked;render();};
+document.getElementById('boundary').onchange=e=>{CFG.boundary=e.target.checked?'ge25':'gt25';render();};
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');CFG.mode=b.dataset.mode;render();
+});
+document.querySelectorAll('#rankSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#rankSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');CFG.rank=b.dataset.rank;render();
+});
+document.querySelectorAll('#typeSeg button').forEach(b=>b.onclick=()=>{
+  const t=b.dataset.type,i=CFG.types.indexOf(t);
+  if(i>=0){
+    if(CFG.types.length===1){alert('至少保留一个站点类型，请再勾选其他类型后再取消当前类型。');return;}
+    CFG.types.splice(i,1);
+  }else{
+    const order=['jy','AI','bz'];
+    CFG.types=order.filter(k=>CFG.types.includes(k)||k===t);
+  }
+  render();
+});
+
+/* 加载外部样式供「导出 HTML 报告」内嵌 */
+let SHARED_CSS='';
+fetch('assets/style.css?sharecode=L3RB3WJHIV').then(r=>r.text()).then(t=>{SHARED_CSS=t;}).catch(()=>{});
+
+Auth.init({
+  onReady:async()=>{ try{await Common.pullGroups();}catch(e){} await loadFromCloud(); render(); },
+  onLogout:()=>{ MONTHS.forEach(m=>DB[m]=[]); }
+});
+</script>
+</body>
+</html>
