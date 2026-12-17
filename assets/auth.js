@@ -111,8 +111,8 @@
 </div>`;
 
   function $(id){return document.getElementById(id);}
-  function showErr(id,msg){const el=$(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'':'none';}
-  function showOk(id,msg){const el=$(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'':'none';}
+  function showErr(id,msg){const el=$(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'block':'none';}
+  function showOk(id,msg){const el=$(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'block':'none';}
 
   const Auth={
     state:AUTH,
