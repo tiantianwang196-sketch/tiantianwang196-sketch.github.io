@@ -46,6 +46,49 @@
     };
   }
   const STORAGE=makePortableStorage();
+  /* GitHub Pages 走 Worker 代理：提前完成 DNS/TCP/TLS 握手，省掉首个请求的往返 */
+  try{
+    if(location.hostname.indexOf('github.io')>=0){
+      const pc=document.createElement('link');
+      pc.rel='preconnect';pc.href=CLOUD_CFG.endpoint;pc.crossOrigin='anonymous';
+      document.head.appendChild(pc);
+    }
+  }catch(e){}
+  const ACCESS_KEY='wb-access:'+CLOUD_CFG.publishableKey+':';
+  const ACCESS_TTL=12*60*60*1000;
+  function readAccessCache(email){
+    try{
+      const raw=localStorage.getItem(ACCESS_KEY+String(email||'').toLowerCase());
+      if(!raw)return null;
+      const o=JSON.parse(raw);
+      if(!o||o.email!==email||!o.role||Date.now()-(o.ts||0)>ACCESS_TTL)return null;
+      return o;
+    }catch(e){return null;}
+  }
+  function writeAccessCache(email,role){
+    try{localStorage.setItem(ACCESS_KEY+String(email||'').toLowerCase(),JSON.stringify({email,role,ts:Date.now()}));}catch(e){}
+  }
+  function clearAccessCache(email){
+    try{
+      if(email)localStorage.removeItem(ACCESS_KEY+String(email).toLowerCase());
+      else Object.keys(localStorage).filter(k=>k.indexOf(ACCESS_KEY)===0).forEach(k=>localStorage.removeItem(k));
+    }catch(e){}
+  }
+  let toastTimer=null;
+  function showToast(msg,ms){
+    try{
+      let el=document.getElementById('wbToast');
+      if(!el){
+        el=document.createElement('div');el.id='wbToast';
+        el.style.cssText='position:fixed;right:16px;bottom:16px;z-index:90;background:#111827;color:#fff;font-size:12px;padding:9px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);opacity:.94;max-width:70vw';
+        document.body.appendChild(el);
+      }
+      el.textContent=msg;el.style.display='';
+      clearTimeout(toastTimer);
+      toastTimer=setTimeout(()=>{el.style.display='none';},ms||2600);
+    }catch(e){}
+  }
+  window.WBToast=showToast;
   const cloud=(window.WorkBuddyCloud&&WorkBuddyCloud.createWorkBuddyCloud)
     ? WorkBuddyCloud.createWorkBuddyCloud(Object.assign({},CLOUD_CFG,{storage:STORAGE})) : null;
   const AUTH={session:null,user:null,role:null,email:null};
@@ -169,6 +212,19 @@
       return (j.email||(j.user_metadata&&j.user_metadata.email)||'').toLowerCase();
     }catch(e){return '';}
   }
+  /* 纯本地解析邮箱，不走网络：用于命中权限缓存后立即进入页面 */
+  function quickEmail(session){
+    let email=(session?.user?.email||'').toLowerCase();
+    if(!email){const raw=session?.user?.raw||{};email=(raw.email||(raw.user_metadata&&raw.user_metadata.email)||'').toLowerCase();}
+    if(!email)email=jwtEmail(session?.accessToken);
+    if(!email){
+      try{
+        const o=JSON.parse(STORAGE.getItem(SESSION_KEY)||'null');
+        email=((o&&o.user&&o.user.email)||'').toLowerCase();
+      }catch(e){}
+    }
+    return email;
+  }
   async function resolveEmail(session){
     let email=(session?.user?.email||'').toLowerCase();
     if(!email){const raw=session?.user?.raw||{};email=(raw.email||(raw.user_metadata&&raw.user_metadata.email)||'').toLowerCase();}
@@ -181,30 +237,33 @@
     AUTH.email=await resolveEmail(session);
     if(!AUTH.email){showErr('authErr','无法获取账号邮箱，请退出后重新登录');authView('loginCard');return;}
     let rec=await lookupAccess(AUTH.email);
-    let adminCount=0;
-    try{
-      const {data:admins,error:aerr}=await cloud.database.rpc('count_active_admins');
-      if(!aerr){
-        if(typeof admins==='number')adminCount=admins;
-        else if(Array.isArray(admins))adminCount=admins.length?(typeof admins[0]==='number'?admins[0]:(admins[0]?.count_active_admins||0)):0;
-        else if(admins&&typeof admins==='object')adminCount=Number(admins.count_active_admins||0);
-      }else{adminCount=(rec&&rec.active&&rec.role==='admin')?1:0;}
-    }catch(e){adminCount=(rec&&rec.active&&rec.role==='admin')?1:0;}
-    if(adminCount===0&&!(rec&&rec.active&&rec.role==='admin')){
-      let bootErr='';
+    /* 已有授权记录的账号无需再查管理员数量 / 初始化，省掉 1~3 次串行往返 */
+    if(!(rec&&rec.active)){
+      let adminCount=0;
       try{
-        if(rec){
-          const {error:e3}=await cloud.database.rpc('bootstrap_admin');
-          if(e3)bootErr=e3.message||String(e3);
-        }else{
-          const {error:e2}=await cloud.database.from('app_users').insert({email:AUTH.email,role:'admin',active:true,display_name:session?.user?.name||null});
-          if(e2)bootErr=e2.message||String(e2);
+        const {data:admins,error:aerr}=await cloud.database.rpc('count_active_admins');
+        if(!aerr){
+          if(typeof admins==='number')adminCount=admins;
+          else if(Array.isArray(admins))adminCount=admins.length?(typeof admins[0]==='number'?admins[0]:(admins[0]?.count_active_admins||0)):0;
+          else if(admins&&typeof admins==='object')adminCount=Number(admins.count_active_admins||0);
         }
-      }catch(e){bootErr=e.message||String(e);}
-      try{rec=await lookupAccess(AUTH.email);}catch(e){}
-      if(!(rec&&rec.active)){
-        $('gateDesc').textContent='首次初始化管理员未完成'+(bootErr?'（'+bootErr+'）':'')+'。请点击下方「重新检查权限」或刷新页面重试。';
-        authView('gateCard');return;
+      }catch(e){}
+      if(adminCount===0){
+        let bootErr='';
+        try{
+          if(rec){
+            const {error:e3}=await cloud.database.rpc('bootstrap_admin');
+            if(e3)bootErr=e3.message||String(e3);
+          }else{
+            const {error:e2}=await cloud.database.from('app_users').insert({email:AUTH.email,role:'admin',active:true,display_name:session?.user?.name||null});
+            if(e2)bootErr=e2.message||String(e2);
+          }
+        }catch(e){bootErr=e.message||String(e);}
+        try{rec=await lookupAccess(AUTH.email);}catch(e){}
+        if(!(rec&&rec.active)){
+          $('gateDesc').textContent='首次初始化管理员未完成'+(bootErr?'（'+bootErr+'）':'')+'。请点击下方「重新检查权限」或刷新页面重试。';
+          authView('gateCard');return;
+        }
       }
     }
     if(!rec||!rec.active){
@@ -214,6 +273,7 @@
       authView('gateCard');return;
     }
     AUTH.role=rec.role==='admin'?'admin':'viewer';
+    writeAccessCache(AUTH.email,AUTH.role);
     if(Auth.options.adminOnly&&AUTH.role!=='admin'){
       $('gateDesc').innerHTML='该页面仅管理员可访问。<br>当前账号（'+escHtml(AUTH.email)+'）为只读角色。'+
         (Auth.options.backHref?'<br><a href="'+Auth.options.backHref+'" style="color:#4f46e5;font-weight:600">返回统计首页</a>':'');
@@ -224,13 +284,27 @@
   function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   async function enterPage(){
     applyRoleUI();
+    /* 先显示页面（可用本地缓存数据），数据同步在后台进行，不再阻塞首屏 */
+    appView();
+    Auth.ready=true;
     try{
       if(typeof Auth.options.onReady==='function')await Auth.options.onReady(AUTH);
-      Auth.ready=true;
-      appView();
     }catch(err){
-      alert('加载失败：'+err.message);
+      console.warn('页面加载失败',err);
+      showToast('云端同步失败，已显示本地缓存：'+err.message,4000);
     }
+  }
+  /* 命中权限缓存后，后台静默复核一次角色，管理员调整权限最多 12 小时内生效 */
+  function verifyInBackground(email){
+    setTimeout(async()=>{
+      try{
+        const rec=await lookupAccess(email);
+        if(!rec||!rec.active){clearAccessCache(email);showToast('账号权限已变更，请重新登录',4000);doLogout();return;}
+        const role=rec.role==='admin'?'admin':'viewer';
+        writeAccessCache(email,role);
+        if(role!==AUTH.role){AUTH.role=role;applyRoleUI();showToast('账号权限已更新为'+(role==='admin'?'管理员':'只读'),3500);}
+      }catch(e){/* 网络异常时继续用缓存，不打断使用 */}
+    },0);
   }
   async function doLogin(){
     const email=$('authEmail').value.trim();
@@ -309,6 +383,8 @@
   }
   async function doLogout(){
     try{await cloud.auth.signOut();}catch(e){}
+    clearAccessCache(AUTH.email);
+    try{localStorage.removeItem('site-stats:rows-cache:v1');}catch(e){}
     AUTH.session=null;AUTH.user=null;AUTH.role=null;AUTH.email=null;
     if(typeof Auth.options.onLogout==='function'){try{Auth.options.onLogout();}catch(e){}}
     $('authEmail').value='';$('authPass').value='';
@@ -376,7 +452,24 @@
     }
     const {data:session}=await cloud.auth.getSession();
     $('bootLoading').style.display='none';
-    if(session){try{await afterSignIn(session);}catch(e){authView('loginCard');showErr('authErr',e.message);}}
+    if(session){
+      /* 快速通道：本地权限缓存命中 → 立即进入页面，零数据库往返 */
+      const qe=quickEmail(session);
+      const cached=qe?readAccessCache(qe):null;
+      if(cached){
+        if(Auth.options.adminOnly&&cached.role!=='admin'){
+          AUTH.session=session;AUTH.user=session?.user||null;AUTH.email=cached.email;AUTH.role=cached.role;
+          $('gateDesc').innerHTML='该页面仅管理员可访问。<br>当前账号（'+escHtml(cached.email)+'）为只读角色。'+
+            (Auth.options.backHref?'<br><a href="'+Auth.options.backHref+'" style="color:#4f46e5;font-weight:600">返回统计首页</a>':'');
+          authView('gateCard');return;
+        }
+        AUTH.session=session;AUTH.user=session?.user||null;AUTH.email=cached.email;AUTH.role=cached.role;
+        enterPage();
+        verifyInBackground(cached.email);
+        return;
+      }
+      try{await afterSignIn(session);}catch(e){authView('loginCard');showErr('authErr',e.message);}
+    }
     else authView('loginCard');
   }
 })();
