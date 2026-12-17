@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用户管理 - 建站成果统计系统</title>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<link rel="stylesheet" href="assets/style.css?sharecode=L3RB3WJHIV">
+<script src="assets/common.js?sharecode=L3RB3WJHIV"></script>
+<script src="assets/auth.js?sharecode=L3RB3WJHIV"></script>
+</head>
+<body>
+<div class="wrap umwrap" id="appWrap" style="display:none">
+  <header>
+    <div>
+      <h1>用户管理<span class="dot">.</span></h1>
+      <div class="subtitle">批准成员 · 分配管理员/只读角色 · 重置成员密码</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <a class="navbtn" href="index.html?sharecode=L3RB3WJHIV">← 返回统计</a>
+      <a class="navbtn" href="report.html?sharecode=L3RB3WJHIV" target="_blank">🖨 打印报告</a>
+      <div class="userbox" id="userBox" style="display:none">
+        <span class="mail" id="userMail"></span>
+        <span class="role" id="userRole"></span>
+        <button id="logoutBtn">退出</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="robar" id="roBar">👁 只读模式：该页面仅管理员可操作。</div>
+
+  <div class="umcard">
+    <h2>成员列表 <span class="hint" style="font-weight:400;font-size:12px;color:#6b7280">批准注册申请 · 修改角色 · 重置密码 · 仅管理员可用</span></h2>
+    <div class="umstat" id="umStat"></div>
+    <div class="umsearch">
+      <input class="field" id="umSearch" placeholder="按邮箱搜索成员…">
+      <button class="btn sm" id="umRefresh">刷新列表</button>
+    </div>
+    <div class="tablewrap" style="max-height:520px;border:1px solid var(--line);border-radius:10px">
+      <table class="umtable" id="umTable">
+        <thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>加入时间</th><th>操作</th></tr></thead>
+        <tbody id="umBody"><tr><td colspan="5" style="text-align:center;color:#9ca3af">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="mini-hint">
+      说明：新成员用邮箱验证码注册后会进入「待批准」，批准后才能查看统计。<br>
+      「只读」成员仅可查看与筛选统计，不能导出（Excel / HTML / CSV / 打印报告）或打印，也不能导入/去重/清空数据；权限在数据库层强制校验。<br>
+      重置成员密码会向该成员邮箱发送验证码，需要填写该邮箱收到的验证码才能完成设置。
+    </div>
+  </div>
+
+  <div class="umcard">
+    <h2>修改我的密码</h2>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div><label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:5px">当前密码</label><input class="field" type="password" id="myOldPass" placeholder="当前密码" style="width:200px"></div>
+      <div><label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:5px">新密码</label><input class="field" type="password" id="myNewPass" placeholder="至少 6 位" style="width:200px"></div>
+      <div><label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:5px">确认新密码</label><input class="field" type="password" id="myNewPass2" placeholder="再次输入" style="width:200px"></div>
+      <button class="btn primary" id="myPassBtn">修改密码</button>
+    </div>
+    <div class="autherr" id="myPassErr"></div>
+    <div class="authok" id="myPassOk"></div>
+  </div>
+
+  <footer>建站成果统计系统 · 用户管理 · 云端共享数据</footer>
+</div>
+
+<!-- 重置成员密码弹窗 -->
+<div class="modal" id="resetModal">
+  <div class="mcard">
+    <h3>重置成员密码</h3>
+    <div class="mdesc">正在为 <b id="rmEmail"></b> 重置密码。<br>点击「发送验证码」后，系统会向该邮箱发送 6 位验证码；拿到验证码后填写新密码即可完成重置。</div>
+    <label>验证码</label>
+    <div style="display:flex;gap:8px">
+      <input class="field" id="rmCode" placeholder="6 位验证码" style="flex:1" autocomplete="one-time-code">
+      <button class="btn primary" id="rmSendBtn" style="white-space:nowrap">发送验证码</button>
+    </div>
+    <label>新密码</label>
+    <input class="field" type="password" id="rmPass" placeholder="设置新密码（至少 6 位）">
+    <div class="autherr" id="rmErr"></div>
+    <div class="authok" id="rmOk"></div>
+    <div class="macts">
+      <button class="btn" id="rmCancel">取消</button>
+      <button class="btn primary" id="rmSubmit">确认重置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let MEMBERS=[];
+let RESET_TARGET=null;
+let RESET_STARTED=null;
+
+function showErr(id,msg){const el=document.getElementById(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'':'none';}
+function showOk(id,msg){const el=document.getElementById(id);if(!el)return;el.textContent=msg||'';el.style.display=msg?'':'none';}
+
+async function loadMembers(){
+  const {data,error}=await window.cloud.database.from('app_users').select('email,role,active,display_name,created_at').order('created_at',{ascending:true});
+  if(error){document.getElementById('umBody').innerHTML='<tr><td colspan="5" style="text-align:center;color:#b91c1c">加载失败：'+Common.esc(error.message)+'</td></tr>';return;}
+  MEMBERS=data||[];
+  renderMembers();
+}
+
+function renderMembers(){
+  const q=(document.getElementById('umSearch').value||'').trim().toLowerCase();
+  const list=MEMBERS.filter(u=>!q||u.email.toLowerCase().includes(q));
+  const total=MEMBERS.length,pending=MEMBERS.filter(u=>!u.active).length,admins=MEMBERS.filter(u=>u.active&&u.role==='admin').length,viewers=MEMBERS.filter(u=>u.active&&u.role!=='admin').length;
+  document.getElementById('umStat').innerHTML=
+    `<span class="pill">成员总数 <b>${total}</b></span><span class="pill">待批准 <b>${pending}</b></span><span class="pill">管理员 <b>${admins}</b></span><span class="pill">只读 <b>${viewers}</b></span>`;
+  if(!list.length){document.getElementById('umBody').innerHTML='<tr><td colspan="5" style="text-align:center;color:#9ca3af">'+(q?'没有匹配的成员':'暂无成员')+'</td></tr>';return;}
+  document.getElementById('umBody').innerHTML=list.map(u=>{
+    const email=u.email.toLowerCase();
+    const isSelf=window.AUTH.email===email;
+    const roleCls=!u.active?'pending':(u.role==='admin'?'admin':'viewer');
+    const roleLabel=!u.active?'待批准':(u.role==='admin'?'管理员':'只读');
+    const roleCell=u.active
+      ?`<select data-email="${Common.esc(email)}" class="roleSel" ${isSelf?'disabled title="不能修改自己的角色"':''}>
+          <option value="admin" ${u.role==='admin'?'selected':''}>管理员</option>
+          <option value="viewer" ${u.role==='viewer'?'selected':''}>只读</option>
+        </select>`
+      :`<span class="badge-role pending">待批准</span>`;
+    const ops=[
+      (!u.active?`<button class="btn sm primary" data-act="approve" data-email="${Common.esc(email)}">批准</button>`:''),
+      `<button class="btn sm" data-act="reset" data-email="${Common.esc(email)}">重置密码</button>`,
+      `<button class="btn sm" data-act="remove" data-email="${Common.esc(email)}" ${isSelf?'disabled title="不能移除自己"':''}>移除</button>`
+    ].filter(Boolean).join('');
+    return `<tr>
+      <td style="font-weight:600;color:#374151;overflow:hidden;text-overflow:ellipsis;max-width:260px">${Common.esc(email)}${isSelf?' <span style="font-size:11px;color:#9ca3af">(我)</span>':''}</td>
+      <td>${roleCell}</td>
+      <td><span class="badge-role ${roleCls}">${roleLabel}</span></td>
+      <td style="color:#9ca3af;font-size:12px">${u.created_at?new Date(u.created_at).toLocaleString('zh-CN'):'—'}</td>
+      <td><div class="actions">${ops}</div></td>
+    </tr>`;
+  }).join('');
+
+  document.querySelectorAll('#umBody .roleSel').forEach(s=>s.onchange=async()=>{
+    const {error}=await window.cloud.database.from('app_users').update({role:s.value}).eq('email',s.dataset.email);
+    if(error){alert('修改角色失败：'+error.message);}
+    await loadMembers();
+  });
+  document.querySelectorAll('#umBody [data-act]').forEach(btn=>btn.onclick=()=>{
+    const email=btn.dataset.email;
+    if(btn.dataset.act==='approve')approveMember(email);
+    else if(btn.dataset.act==='reset')openReset(email);
+    else if(btn.dataset.act==='remove')removeMember(email);
+  });
+}
+
+async function approveMember(email){
+  const {error}=await window.cloud.database.from('app_users').update({active:true,role:'viewer'}).eq('email',email);
+  if(error){alert('批准失败：'+error.message);return;}
+  await loadMembers();
+  alert('已批准：'+email+'（默认只读，可在角色下拉框改为管理员）');
+}
+
+async function removeMember(email){
+  if(!confirm('确认移除成员 '+email+'？该成员将无法再访问系统（平台账号仍在，可重新批准）。'))return;
+  const {error}=await window.cloud.database.from('app_users').delete().eq('email',email);
+  if(error){alert('移除失败：'+error.message);return;}
+  await loadMembers();
+}
+
+/* ===== 重置成员密码 ===== */
+function sessionSnapshot(){
+  const snap={};
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(k&&k.indexOf('workbuddy-cloud.session.')===0)snap[k]=localStorage.getItem(k);
+  }
+  return snap;
+}
+function restoreSnapshot(snap){
+  const keys=[];
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('workbuddy-cloud.session.')===0)keys.push(k);}
+  keys.forEach(k=>{if(!(k in snap))localStorage.removeItem(k);});
+  Object.keys(snap).forEach(k=>localStorage.setItem(k,snap[k]));
+}
+function openReset(email){
+  RESET_TARGET=email;RESET_STARTED=null;
+  document.getElementById('rmEmail').textContent=email;
+  document.getElementById('rmCode').value='';
+  document.getElementById('rmPass').value='';
+  showErr('rmErr','');showOk('rmOk','');
+  const sb=document.getElementById('rmSendBtn');sb.disabled=false;sb.textContent='发送验证码';
+  const sub=document.getElementById('rmSubmit');sub.disabled=false;sub.textContent='确认重置';
+  document.getElementById('resetModal').classList.add('show');
+}
+function closeReset(){document.getElementById('resetModal').classList.remove('show');RESET_TARGET=null;RESET_STARTED=null;}
+
+document.getElementById('rmCancel').onclick=closeReset;
+document.getElementById('resetModal').addEventListener('click',e=>{if(e.target.id==='resetModal')closeReset();});
+
+document.getElementById('rmSendBtn').onclick=async()=>{
+  if(!RESET_TARGET)return;
+  const email=RESET_TARGET;
+  showErr('rmErr','');showOk('rmOk','');
+  const btn=document.getElementById('rmSendBtn');btn.disabled=true;btn.textContent='发送中…';
+  try{
+    const started=await window.cloud.auth.resetPasswordForEmail(email);
+    if(started.error){showErr('rmErr','发送失败：'+started.error.message);return;}
+    RESET_STARTED=started;
+    showOk('rmOk','验证码已发送到 '+email+'。请填写该邮箱收到的验证码，并设置新密码。');
+  }catch(e){showErr('rmErr','发送失败：'+(e.message||String(e)));}
+  finally{btn.disabled=false;btn.textContent='重新发送验证码';}
+};
+
+document.getElementById('rmSubmit').onclick=async()=>{
+  if(!RESET_TARGET)return;
+  const code=document.getElementById('rmCode').value.trim();
+  const pass=document.getElementById('rmPass').value;
+  if(!RESET_STARTED){showErr('rmErr','请先点击「发送验证码」');return;}
+  if(!code){showErr('rmErr','请填写验证码');return;}
+  if(pass.length<6){showErr('rmErr','新密码至少 6 位');return;}
+  showErr('rmErr','');showOk('rmOk','');
+  const sub=document.getElementById('rmSubmit');sub.disabled=true;sub.textContent='提交中…';
+  // 记录当前管理员会话：SDK 重置完成后会以成员身份自动登录，成功后需恢复管理员会话
+  const snap=sessionSnapshot();
+  try{
+    const {data,error}=await RESET_STARTED.data.updateUser({nonce:code,password:pass});
+    if(error){showErr('rmErr','重置失败：'+error.message);sub.disabled=false;sub.textContent='确认重置';return;}
+    restoreSnapshot(snap);
+    showOk('rmOk','密码已重置成功，正在恢复管理员会话…');
+    setTimeout(()=>{location.reload();},600);
+  }catch(e){
+    restoreSnapshot(snap);
+    showErr('rmErr','重置失败：'+(e.message||String(e)));sub.disabled=false;sub.textContent='确认重置';
+  }
+};
+
+/* ===== 修改我的密码 ===== */
+document.getElementById('myPassBtn').onclick=async()=>{
+  const oldp=document.getElementById('myOldPass').value;
+  const np=document.getElementById('myNewPass').value;
+  const np2=document.getElementById('myNewPass2').value;
+  showErr('myPassErr','');showOk('myPassOk','');
+  if(!oldp){showErr('myPassErr','请输入当前密码');return;}
+  if(np.length<6){showErr('myPassErr','新密码至少 6 位');return;}
+  if(np!==np2){showErr('myPassErr','两次输入的新密码不一致');return;}
+  const btn=document.getElementById('myPassBtn');btn.disabled=true;btn.textContent='提交中…';
+  try{
+    const res=await window.cloud.auth.resetPasswordForOld({oldPassword:oldp,newPassword:np});
+    if(res&&res.error){showErr('myPassErr','修改失败：'+res.error.message);}
+    else{showOk('myPassOk','密码已修改成功，下次登录请使用新密码。');document.getElementById('myOldPass').value='';document.getElementById('myNewPass').value='';document.getElementById('myNewPass2').value='';}
+  }catch(e){showErr('myPassErr','修改失败：'+(e.message||String(e)));}
+  finally{btn.disabled=false;btn.textContent='修改密码';}
+};
+
+document.getElementById('umRefresh').onclick=loadMembers;
+document.getElementById('umSearch').oninput=renderMembers;
+
+Auth.init({
+  adminOnly:true,
+  backHref:'index.html?sharecode=L3RB3WJHIV',
+  onReady:async()=>{ await loadMembers(); }
+});
+</script>
+</body>
+</html>
