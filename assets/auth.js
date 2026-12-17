@@ -1,7 +1,7 @@
 /* ===== 共享登录 / 授权 / 会话 ===== */
 (function(){
   const CLOUD_CFG={
-    endpoint:'https://site-stats-system.app.workbuddy.host',
+    endpoint:'https://site-stats-proxy.tiantianwang196.workers.dev',
     oauthRelayBaseUrl:'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
     publishableKey:'wbpk_rAH57Fc2J12M71rS5mo4Dk_MLKjTo5pclrf4P7Lu7J1JE0wOvgZ4vVG'
   };
