@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多维分析 · 类型绩效与周度统计</title>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<link rel="stylesheet" href="assets/style.css?sharecode=L3RB3WJHIV">
+<script src="assets/common.js?sharecode=L3RB3WJHIV"></script>
+<script src="assets/auth.js?sharecode=L3RB3WJHIV"></script>
+</head>
+<body>
+<div class="wrap" id="appWrap" style="display:none">
+  <header>
+    <div>
+      <h1>多维分析<span class="dot">.</span></h1>
+      <div class="subtitle">站点类型绩效构成 · 类型绩效对比 · 周度完成统计 · 数据云端共享</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <a class="navbtn" href="index.html?sharecode=L3RB3WJHIV">← 首页统计</a>
+      <a class="navbtn" href="report.html?sharecode=L3RB3WJHIV" target="_blank" data-admin-only style="display:none">🖨 打印报告</a>
+      <a class="navbtn" href="users.html?sharecode=L3RB3WJHIV" data-admin-only style="display:none">👥 用户管理</a>
+      <div class="userbox" id="userBox" style="display:none">
+        <span class="mail" id="userMail"></span>
+        <span class="role" id="userRole"></span>
+        <button id="logoutBtn">退出</button>
+      </div>
+      <div class="badge"><span class="p"></span><span id="dataState">正在加载云端数据…</span></div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <span class="lbl-sm">月份筛选</span>
+    <div class="seg months" id="monthSeg"></div>
+    <span class="hint-inline">可多选对比</span>
+    <span class="lbl-sm" style="margin-left:8px">人员筛选</span>
+    <div class="pfilter">
+      <button class="btn sm" id="personBtn">全部人员 ▾</button>
+      <div class="ppop" id="personPop" style="display:none">
+        <div id="personMain">
+          <div class="ppop-head">
+            <input class="field" id="personSearch" placeholder="搜索人员…">
+            <button class="btn tiny" id="personResetBtn">重置全部</button>
+          </div>
+          <div class="pgroup">
+            <div class="pgroup-head"><span>人员分组</span><button type="button" class="linkbtn" id="groupNewBtn">＋ 新建分组</button></div>
+            <div class="pgroup-list" id="groupList"></div>
+          </div>
+          <div class="ppop-list" id="personList"></div>
+        </div>
+        <div class="pgroup-edit" id="groupEdit" style="display:none">
+          <div class="pgroup-edit-title" id="groupEditTitle">新建分组</div>
+          <input class="field" id="groupName" placeholder="分组名称，如：A 组 / 华东组" maxlength="20">
+          <div class="pgroup-edit-sub">
+            <span>选择成员</span>
+            <span><button type="button" class="linkbtn" id="groupAllBtn">全选</button> · <button type="button" class="linkbtn" id="groupNoneBtn">清空</button></span>
+          </div>
+          <div class="pgroup-members" id="groupMembers"></div>
+          <div class="pgroup-actions">
+            <button type="button" class="btn tiny" id="groupCancelBtn">取消</button>
+            <button type="button" class="btn tiny primary" id="groupSaveBtn">保存分组</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <span class="scope" id="scopeBadge">当前：全部月份</span>
+  </div>
+
+  <div id="analysisArea">
+    <div class="panel">
+      <h2>站点类型绩效构成 <span class="hint" style="margin:0">每月各类型贡献的绩效系数</span></h2>
+      <svg id="chartTypePerf" viewBox="0 0 1100 380"></svg>
+      <div class="legend"><span><i style="background:#6366f1"></i>简易站</span><span><i style="background:#10b981"></i>AI 标准站人工介入</span><span><i style="background:#f59e0b"></i>标准站(≤25日)</span><span><i style="background:#dc2626"></i>标准站(&gt;25日 3:1)</span></div>
+    </div>
+    <div class="panel">
+      <h2>类型绩效对比 <span class="hint" style="margin:0">当前筛选范围</span></h2>
+      <div class="tablewrap"><table id="typePerfTable"></table></div>
+      <div class="notes" id="typePerfNotes"></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>周度完成统计 <span class="hint" style="margin:0">按完成日期自然周（周一至周日）· 随月份 / 人员筛选联动</span></h2>
+      <svg id="chartWeek" viewBox="0 0 1100 300"></svg>
+      <div class="tablewrap" style="max-height:360px;margin-top:10px"><table id="weekTable"></table></div>
+      <div class="notes" id="weekNotes"></div>
+    </div>
+  </div>
+
+  <div class="emptybox" id="emptyState" style="display:none">
+    <b>暂无可分析的云端数据</b>
+    <div>请先返回首页，由管理员在「每月数据导入」中导入各月 CSV 数据。</div>
+  </div>
+
+  <footer>建站成果统计系统 · 多维分析 · 数据来自云端共享</footer>
+</div>
+
+<script>
+const CFG={mode:'person',fixDate:true,boundary:'gt25',months:[],persons:[],group:'',useFileMonth:true};
+const MONTHS=Common.MONTHS,TYPE_LABEL=Common.TYPE_LABEL,RULE=Common.RULE;
+const esc=Common.esc,money=Common.money;
+let DB={},ST={},PERSON_ALL=[];
+MONTHS.forEach(m=>DB[m]=[]);
+
+function allRows(){
+  const out=[];
+  MONTHS.forEach(m=>DB[m].forEach(f=>f.rows.forEach(r=>out.push(r))));
+  return out;
+}
+function dataPersons(){
+  const set=new Set();
+  allRows().forEach((r,idx)=>{const c=Common.classifyRow(r,idx,CFG);if(c)set.add(c.pkey);});
+  return [...set].sort((a,b)=>a.localeCompare(b,'zh'));
+}
+function dataMonths(){
+  const set=new Set();
+  allRows().forEach((r,idx)=>{const c=Common.classifyRow(r,idx,CFG);if(c)set.add(c.mo);});
+  return [...set].sort((a,b)=>a-b);
+}
+function filteredRows(){
+  const rows=allRows();
+  if(!CFG.persons.length)return rows;
+  const set=new Set(CFG.persons);
+  return rows.filter(r=>{
+    const owner=String(r[1]==null?'':r[1]).trim();
+    if(!owner)return false;
+    return set.has(owner.split('-')[0].replace(/-+$/,''));
+  });
+}
+function scopeMonths(){
+  if(CFG.months.length)return CFG.months.slice();
+  return (ST.months||[]).slice();
+}
+function monthLabel(ms){
+  ms=ms||CFG.months;
+  return ms.length?ms.map(m=>m+'月').join('、'):'全部月份';
+}
+function personLabel(){
+  if(!CFG.persons.length)return '全部人员';
+  const base=CFG.persons.length<=3?CFG.persons.join('、'):CFG.persons.slice(0,3).join('、')+' 等 '+CFG.persons.length+' 人';
+  return CFG.group?('分组「'+CFG.group+'」：'+base):base;
+}
+const PF=Common.personFilter({cfg:CFG,onChange:()=>render()});
+function renderPersonFilter(allP){
+  PERSON_ALL=allP||[];
+  PF.render(PERSON_ALL);
+}
+
+/* ===== 类型绩效 ===== */
+function typePerfByMonth(months){
+  const {persons,typeMap}=ST;
+  const out={};
+  months.forEach(m=>{
+    let jy=0,ai=0,early=0,late=0;
+    persons.forEach(p=>{const tm=(typeMap[p]&&typeMap[p][m])||{};jy+=tm.jy||0;ai+=tm.AI||0;early+=tm.early||0;late+=tm.late||0;});
+    out[m]={jy,ai,early,late,perf:jy/RULE.jy+ai/RULE.AI+early/RULE.bz+late/RULE.bzLate};
+  });
+  return out;
+}
+function drawTypePerfChart(months,bym){
+  const W=1100,H=380,L=64,R=28,T=30,B=56,cw=W-L-R,ch=H-T-B;
+  const max=Math.max(...months.map(m=>bym[m].perf),1);
+  let s='';
+  for(let i=0;i<=4;i++){
+    const y=T+ch-ch*i/4;
+    s+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#eef0f6"/>`;
+    s+=`<text x="${L-10}" y="${y+5}" text-anchor="end" font-size="13" fill="#6b7280">${(max*i/4).toFixed(1)}</text>`;
+  }
+  const bw=cw/months.length,bar=Math.max(18,Math.min(bw*0.5,86));
+  const seg=(v)=>ch*v/max;
+  months.forEach((m,i)=>{
+    const d=bym[m];const x=L+bw*i+(bw-bar)/2;
+    const on=CFG.months.length&&CFG.months.includes(m);
+    if(on)s+=`<rect x="${x-8}" y="${T-8}" width="${bar+16}" height="${ch+16}" rx="10" fill="#fff7ed" stroke="#fed7aa"/>`;
+    const parts=[
+      {v:d.jy/RULE.jy,c:'#6366f1'},
+      {v:d.ai/RULE.AI,c:'#10b981'},
+      {v:d.early/RULE.bz,c:'#f59e0b'},
+      {v:d.late/RULE.bzLate,c:'#dc2626'},
+    ];
+    let acc=0;
+    parts.forEach(pt=>{
+      const hh=seg(pt.v);if(hh<=0)return;
+      const y=T+ch-acc-hh;
+      s+=`<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(hh,0.5)}" fill="${pt.c}" opacity="${on?1:.9}"><title>${m}月 · ${money(pt.v)}</title></rect>`;
+      acc+=hh;
+    });
+    const top=T+ch-acc;
+    s+=`<text x="${x+bar/2}" y="${top-9}" text-anchor="middle" font-size="16" font-weight="700" fill="${on?'#b45309':'#4338ca'}">${money(d.perf)}</text>`;
+    s+=`<text x="${x+bar/2}" y="${H-18}" text-anchor="middle" font-size="14" fill="#374151" font-weight="${on?'700':'400'}">${m}月</text>`;
+  });
+  document.getElementById('chartTypePerf').innerHTML=s;
+}
+function renderTypePerf(months){
+  const scope=scopeMonths();
+  const bym=typePerfByMonth(months);
+  ST.typePerfByMonth=bym;
+  drawTypePerfChart(months,bym);
+  const sel=scope.slice().sort((a,b)=>a-b);
+  if(sel.length>1){
+    const defs=[
+      {name:'简易站',tag:'jy',rule:'15个=系数1',get:m=>({count:bym[m].jy,perf:bym[m].jy/RULE.jy})},
+      {name:'AI 标准站人工介入',tag:'ai',rule:'10个=系数1',get:m=>({count:bym[m].ai,perf:bym[m].ai/RULE.AI})},
+      {name:'标准站（≤25日）',tag:'bz',rule:'1个=系数1',get:m=>({count:bym[m].early,perf:bym[m].early/RULE.bz})},
+      {name:'标准站（26日起）',tag:'bz',rule:'3个=系数1',get:m=>({count:bym[m].late,perf:bym[m].late/RULE.bzLate})},
+    ];
+    const computed=defs.map(r=>({...r,cells:sel.map(m=>r.get(m))}));
+    const sumPer=sel.map((m,i)=>computed.reduce((s,r)=>s+r.cells[i].perf,0));
+    const grand=sumPer.reduce((a,b)=>a+b,0);
+    let h='<thead><tr><th>站点类型</th>'+sel.map(m=>`<th>${m}月</th>`).join('')+'<th>所选合计</th><th>占比</th><th>折算规则</th></tr></thead><tbody>';
+    computed.forEach(r=>{
+      const sum=r.cells.reduce((s,x)=>s+x.perf,0);
+      h+=`<tr><td style="text-align:left"><span class="tag ${r.tag}" style="font-size:11px;padding:2px 7px;border-radius:6px;margin-right:6px">${r.name}</span></td>`+
+        r.cells.map(x=>`<td><b style="color:#d97706">${money(x.perf)}</b><br><small style="color:#9ca3af">${x.count} 个</small></td>`).join('')+
+        `<td><b>${money(sum)}</b></td><td>${grand?(sum/grand*100).toFixed(1)+'%':'—'}</td><td style="font-size:11.5px;color:#6b7280">${r.rule}</td></tr>`;
+    });
+    h+='</tbody><tfoot><tr><td style="text-align:left">各月合计</td>'+
+      sumPer.map(v=>`<td>${money(v)}</td>`).join('')+
+      `<td>${money(grand)}</td><td>100%</td><td></td></tr></tfoot>`;
+    document.getElementById('typePerfTable').innerHTML=h;
+    const perMonthTotals=sel.map((m,i)=>({m,perf:sumPer[i]})).sort((a,b)=>b.perf-a.perf);
+    const best=perMonthTotals[0],worst=perMonthTotals[perMonthTotals.length-1];
+    document.getElementById('typePerfNotes').innerHTML=
+      `<b>当前范围：</b>${monthLabel()}（各自然月独立对比，不跨月合并） · 人员 ${personLabel()}。<br>`+
+      `<b>对比摘要：</b>所选月绩效系数合计 ${money(grand)}；最高 ${best.m}月（${money(best.perf)}），最低 ${worst.m}月（${money(worst.perf)}），差额 ${money(best.perf-worst.perf)}。`;
+    return;
+  }
+  const m=sel[0];
+  const rows=[
+    {name:'简易站',tag:'jy',count:bym[m].jy,perf:bym[m].jy/RULE.jy,rule:'15个=系数1'},
+    {name:'AI 标准站人工介入',tag:'ai',count:bym[m].ai,perf:bym[m].ai/RULE.AI,rule:'10个=系数1'},
+    {name:'标准站（≤25日）',tag:'bz',count:bym[m].early,perf:bym[m].early/RULE.bz,rule:'1个=系数1'},
+    {name:'标准站（26日起）',tag:'bz',count:bym[m].late,perf:bym[m].late/RULE.bzLate,rule:'3个=系数1'},
+  ];
+  const totalPerf=rows.reduce((s,r)=>s+r.perf,0);
+  let h='<thead><tr><th>站点类型</th><th>完成量</th><th>绩效系数</th><th>系数占比</th><th>单站平均系数</th><th>折算规则</th></tr></thead><tbody>';
+  rows.forEach(r=>{
+    const share=totalPerf?r.perf/totalPerf*100:0;
+    h+=`<tr><td style="text-align:left"><span class="tag ${r.tag}" style="font-size:11px;padding:2px 7px;border-radius:6px;margin-right:6px">${r.name}</span></td><td>${r.count}</td><td><b style="color:#d97706">${money(r.perf)}</b></td><td>${share.toFixed(1)}%</td><td>${r.count?(r.perf/r.count).toFixed(3):'—'}</td><td style="font-size:11.5px;color:#6b7280">${r.rule}</td></tr>`;
+  });
+  h+=`</tbody><tfoot><tr><td style="text-align:left">合计</td><td>${rows.reduce((s,r)=>s+r.count,0)}</td><td>${money(totalPerf)}</td><td>100%</td><td>—</td><td></td></tr></tfoot>`;
+  document.getElementById('typePerfTable').innerHTML=h;
+  const best=rows.slice().sort((a,b)=>b.perf-a.perf)[0];
+  document.getElementById('typePerfNotes').innerHTML=
+    `<b>当前范围：</b>${monthLabel()} · 人员 ${personLabel()} · 站点合计 ${rows.reduce((s,r)=>s+r.count,0)} 个、绩效系数 ${money(totalPerf)}。<br>`+
+    `<b>贡献最大：</b>${best.name}（${money(best.perf)}，占 ${totalPerf?(best.perf/totalPerf*100).toFixed(1):0}%）。提示：多选月份可查看各自然月独立对比。`;
+}
+
+/* ===== 周度统计 ===== */
+function renderWeekly(scope){
+  const weekly=Common.buildWeekly(filteredRows(),CFG,scope);
+  ST.weekly=weekly;
+  const svg=document.getElementById('chartWeek'),tbl=document.getElementById('weekTable'),nt=document.getElementById('weekNotes');
+  if(!weekly.length){svg.innerHTML='';tbl.innerHTML='';nt.textContent='当前筛选范围没有可按周统计的完成日期数据。';return;}
+  const W=1100,H=300,L=48,R=16,T=22,B=44,cw=W-L-R,ch=H-T-B;
+  const max=Math.max(...weekly.map(w=>w.sites),1);
+  const n=weekly.length,bw=cw/n,bar=Math.max(2,Math.min(bw*0.62,28));
+  let s='';
+  for(let i=0;i<=4;i++){
+    const y=T+ch-ch*i/4;
+    s+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#eef0f6"/>`;
+    s+=`<text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#9ca3af">${Math.round(max*i/4)}</text>`;
+  }
+  const step=Math.max(1,Math.ceil(n/18));
+  weekly.forEach((w,i)=>{
+    const x=L+bw*i+(bw-bar)/2;
+    const parts=[{v:w.jy,c:'#6366f1'},{v:w.AI,c:'#10b981'},{v:w.early,c:'#f59e0b'},{v:w.late,c:'#dc2626'}];
+    let acc=0;
+    parts.forEach(pt=>{
+      if(!pt.v)return;
+      const hh=ch*pt.v/max,y=T+ch-acc-hh;
+      s+=`<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(hh,0.5)}" fill="${pt.c}"><title>${w.range} · ${pt.v} 个</title></rect>`;
+      acc+=hh;
+    });
+    if(i%step===0||i===n-1)s+=`<text x="${x+bar/2}" y="${H-16}" text-anchor="middle" font-size="10.5" fill="#6b7280" transform="rotate(-32 ${x+bar/2} ${H-16})">${w.label}</text>`;
+    if(w.sites===max||i===n-1)s+=`<text x="${x+bar/2}" y="${T+ch-acc-5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4338ca">${w.sites}</text>`;
+  });
+  svg.innerHTML=s;
+  let h='<thead><tr><th>周次</th><th>日期区间</th><th>简易站</th><th>AI 标准站人工介入</th><th>标准站(≤25日)</th><th>标准站(>25日)</th><th>站点合计</th><th>绩效系数</th></tr></thead><tbody>';
+  weekly.forEach(w=>{
+    h+=`<tr><td style="text-align:left">${w.weekLabel}</td><td>${w.range}</td><td>${w.jy||'·'}</td><td>${w.AI||'·'}</td><td>${w.early||'·'}</td><td>${w.late||'·'}</td><td><b>${w.sites}</b></td><td><b style="color:#d97706">${money(w.perf)}</b></td></tr>`;
+  });
+  const tot=weekly.reduce((a,w)=>({jy:a.jy+w.jy,AI:a.AI+w.AI,early:a.early+w.early,late:a.late+w.late,sites:a.sites+w.sites,perf:a.perf+w.perf}),{jy:0,AI:0,early:0,late:0,sites:0,perf:0});
+  h+=`</tbody><tfoot><tr><td colspan="2" style="text-align:left">合计（${weekly.length} 周）</td><td>${tot.jy}</td><td>${tot.AI}</td><td>${tot.early}</td><td>${tot.late}</td><td>${tot.sites}</td><td>${money(tot.perf)}</td></tr></tfoot>`;
+  tbl.innerHTML=h;
+  const best=weekly.reduce((a,w)=>w.sites>a.sites?w:a,weekly[0]);
+  const avg=(tot.sites/weekly.length);
+  nt.innerHTML=
+    `<b>统计口径：</b>按每条记录的完成日期归入自然周（周一至周日），跨月周按实际日期归属；随月份 / 人员筛选只统计所选范围内的记录。<br>`+
+    `<b>当前范围：</b>${monthLabel()} · 人员 ${personLabel()} · 共 ${weekly.length} 周、${tot.sites} 个站点，周均 ${avg.toFixed(1)} 个；峰值在 ${best.range}（${best.sites} 个）。`;
+}
+
+function render(){
+  const rowsAll=allRows(),hasData=rowsAll.length>0;
+  document.getElementById('analysisArea').style.display=hasData?'':'none';
+  document.getElementById('emptyState').style.display=hasData?'none':'';
+  document.getElementById('dataState').textContent=hasData?('已导入 '+rowsAll.length+' 条记录'):'等待导入月度数据';
+  const allP=hasData?dataPersons():[];
+  const allM=hasData?dataMonths():[];
+  CFG.persons=CFG.persons.filter(p=>allP.includes(p));
+  CFG.months=CFG.months.filter(m=>allM.includes(m)).sort((a,b)=>a-b);
+  renderPersonFilter(allP);
+  if(!hasData){
+    ST={};
+    document.getElementById('monthSeg').innerHTML='';
+    document.getElementById('scopeBadge').textContent='当前：全部月份';
+    return;
+  }
+  ST=Common.compute(filteredRows(),CFG);
+  const scope=scopeMonths();
+
+  document.getElementById('monthSeg').innerHTML=
+    `<button data-month="all" class="${CFG.months.length?'':'on allbtn'}">全部</button>`+
+    allM.map(m=>`<button data-month="${m}" class="${CFG.months.includes(m)?'on':''}">${m}月</button>`).join('');
+  document.querySelectorAll('#monthSeg button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.month==='all'){CFG.months=[];}
+    else{
+      const m=+b.dataset.month;
+      if(!CFG.months.length){CFG.months=[m];}
+      else{
+        const i=CFG.months.indexOf(m);
+        if(i>=0)CFG.months.splice(i,1);else CFG.months.push(m);
+        CFG.months.sort((a,b)=>a-b);
+      }
+    }
+    render();
+  });
+  const singleMonth=CFG.months.length===1?CFG.months[0]:null;
+  document.getElementById('scopeBadge').textContent='当前：'+
+    (CFG.months.length
+      ? (singleMonth?'仅 '+singleMonth+' 月（单月）':monthLabel()+'（对比 '+CFG.months.length+' 个月）')
+      : '全部月份（'+scope.length+' 个月）')+
+    (CFG.persons.length?' · '+(CFG.group?'分组 '+CFG.group+'（'+CFG.persons.length+' 人）':'人员：'+CFG.persons.length+' 人'):'');
+
+  renderTypePerf(ST.months);
+  renderWeekly(scope);
+}
+
+/* ===== 事件绑定（人员筛选弹层由 Common.personFilter 统一绑定） ===== */
+Auth.init({
+  onReady:async()=>{ DB=await Common.loadDB(); render(); },
+  onLogout:()=>{ MONTHS.forEach(m=>DB[m]=[]); }
+});
+</script>
+</body>
+</html>
