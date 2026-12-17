@@ -25,7 +25,7 @@
     </div>
     <div class="inner filters">
       <span class="lbl-sm">月份</span>
-      <select class="field" id="rMonth" style="width:110px;padding:7px 10px;font-size:13px"></select>
+      <select class="field" id="rMonth" style="width:110px;padding:5px 10px;border-radius:9px;font-size:12px"></select>
       <span class="lbl-sm">站点类型</span>
       <label class="chk"><input type="checkbox" id="rJy" checked> 简易站</label>
       <label class="chk"><input type="checkbox" id="rAi" checked> AI 标准站人工介入</label>
@@ -70,7 +70,7 @@
 </div>
 
 <script>
-const CFG={mode:'person',fixDate:true,boundary:'gt25',month:'all',types:['jy','AI','bz'],persons:[],group:'',useFileMonth:true};
+const CFG={mode:'person',fixDate:true,boundary:'ge25',month:'all',types:['jy','AI','bz'],persons:[],group:'',useFileMonth:true};
 let DB={},ST=null,WEEKLY=[],ALL_ROWS=[];
 const MONTHS=Common.MONTHS;
 const TYPE_LABEL=Common.TYPE_LABEL,RULE=Common.RULE;
@@ -79,12 +79,19 @@ const h=(s)=>String(s==null?'':s);
 
 function tableHtml(headers,rows,opts){
   opts=opts||{};
-  let t='<table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>';
+  /* 按列判定是否数值列：数字、两位小数、百分比、占位符 · 都算数值，
+     表头与单元格统一右对齐，避免同列数字/占位符/表头三种对齐混在一起 */
+  const numericCols=headers.map((_,j)=>j>0&&rows.every(r=>{
+    const v=r[j];
+    if(v==null||v===''||v==='·'||v==='—')return true;
+    return typeof v==='number'||/^-?\d+(\.\d+)?%?$/.test(String(v));
+  }));
+  const align=j=>j===0?'left':(numericCols[j]?'right':'center');
+  let t='<table><thead><tr>'+headers.map((x,j)=>'<th style="text-align:'+align(j)+'">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>';
   rows.forEach((r,i)=>{
     const total=opts.totalRow&&i===rows.length-1;
     t+='<tr'+(total?' style="font-weight:800;background:#f8f9fc"':'')+'>'+r.map((v,j)=>{
-      const isNum=typeof v==='number'||(typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v));
-      return '<td style="text-align:'+(j===0?'left':(isNum?'right':'center'))+'">'+esc(String(v==null?'':v))+'</td>';
+      return '<td style="text-align:'+align(j)+'">'+esc(String(v==null?'':v))+'</td>';
     }).join('')+'</tr>';
   });
   return t+'</tbody></table>';
@@ -131,7 +138,7 @@ function drawBarChart(elId,labels,values,color,opts){
   });
   document.getElementById(elId).innerHTML=s;
 }
-function drawStacked(elId,labels,series,W,H,rotate){
+function drawStacked(elId,labels,series,W,H,rotate,showValues){
   const L=48,R=16,T=22,B=rotate?58:44,cw=W-L-R,ch=H-T-B;
   const totals=labels.map((_,i)=>series.reduce((s,x)=>s+(x.values[i]||0),0));
   const max=Math.max(...totals,1);
@@ -146,7 +153,11 @@ function drawStacked(elId,labels,series,W,H,rotate){
     series.forEach(se=>{
       const v=se.values[i]||0;if(!v)return;
       const hh=ch*v/max,y=T+ch-acc-hh;
-      s+=`<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(hh,0.5)}" fill="${se.color}"><title>${esc(lb)} · ${esc(se.name)} ${v}</title></rect>`;
+      s+=`<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(hh,0.5)}" fill="${se.color}"><title>${esc(lb)} · ${esc(se.name)} ${money(v)}</title></rect>`;
+      if(showValues&&hh>=12){
+        const fs=Math.max(8,Math.min(11,bar/4));
+        s+=`<text x="${x+bar/2}" y="${y+hh/2+3.5}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.22)" stroke-width="1" paint-order="stroke">${money(v)}</text>`;
+      }
       acc+=hh;
     });
     if(!rotate||i%step===0||i===n-1){
@@ -222,7 +233,7 @@ function render(){
     <h1>建站成果统计报告<span style="color:#4f46e5">.</span></h1>
     <div class="meta">统计范围：<b>${esc(monthLabel)}</b> · 站点类型：<b>${esc(typeLabel)}</b> · 人员：<b>${esc(personLabel())}</b><br>
     生成时间：${new Date().toLocaleString('zh-CN')} · 数据来源：云端共享数据（${fileCount()} 个文件 / ${allData.length} 条原始记录）<br>
-    绩效口径：简易站 ${RULE.jy} 个 = 系数 1；AI 标准站人工介入 ${RULE.AI} 个 = 系数 1；标准站 11 月 25 日及前 1 个 = 1、26 日起 ${RULE.bzLate} 个 = 1</div>
+    绩效口径：简易站 ${RULE.jy} 个 = 系数 1；AI 标准站人工介入 ${RULE.AI} 个 = 系数 1；标准站 11 月 24 日及前 1 个 = 1、25 日起 ${RULE.bzLate} 个 = 1</div>
   </div>`;
 
   body+='<div class="kpis">'+kpi.map(k=>`<div class="kpi ${k[3]}"><div class="lbl">${esc(k[0])}</div><div class="val">${esc(String(k[1]))}<small>${esc(k[2])}</small></div></div>`).join('')+'</div>';
@@ -238,7 +249,7 @@ function render(){
   body+=`<div class="printgrid">
     <div class="panel"><h2>月度完成趋势</h2><div class="hint">各月站点完成总量</div><svg id="rChartMonth" viewBox="0 0 680 300"></svg></div>
     <div class="panel"><h2>站点类型绩效构成</h2><div class="hint">每月各类型贡献的绩效系数</div><svg id="rChartType" viewBox="0 0 680 300"></svg>
-      <div class="legend"><span><i style="background:#6366f1"></i>简易站</span><span><i style="background:#10b981"></i>AI 标准站人工介入</span><span><i style="background:#f59e0b"></i>标准站(≤25日)</span><span><i style="background:#dc2626"></i>标准站(>25日 3:1)</span></div>
+      <div class="legend"><span><i style="background:#6366f1"></i>简易站</span><span><i style="background:#10b981"></i>AI 标准站人工介入</span><span><i style="background:#f59e0b"></i>标准站(≤24日)</span><span><i style="background:#dc2626"></i>标准站(≥25日 3:1)</span></div>
     </div>
   </div>`;
 
@@ -249,8 +260,8 @@ function render(){
   const tpRows=[
     ['简易站',t.jy.count,money(t.jy.perf),totalPerf?(t.jy.perf/totalPerf*100).toFixed(1)+'%':'0%','15 个 = 系数 1'],
     ['AI 标准站人工介入',t.AI.count,money(t.AI.perf),totalPerf?(t.AI.perf/totalPerf*100).toFixed(1)+'%':'0%','10 个 = 系数 1'],
-    ['标准站（≤25 日）',t.bz.early,money(t.bz.early/RULE.bz),totalPerf?(t.bz.early/totalPerf*100).toFixed(1)+'%':'0%','1 个 = 系数 1'],
-    ['标准站（26 日起）',t.bz.late,money(t.bz.late/RULE.bzLate),totalPerf?(t.bz.late/totalPerf*100).toFixed(1)+'%':'0%','3 个 = 系数 1'],
+    ['标准站（≤24 日）',t.bz.early,money(t.bz.early/RULE.bz),totalPerf?(t.bz.early/totalPerf*100).toFixed(1)+'%':'0%','1 个 = 系数 1'],
+    ['标准站（25 日起）',t.bz.late,money(t.bz.late/RULE.bzLate),totalPerf?(t.bz.late/totalPerf*100).toFixed(1)+'%':'0%','3 个 = 系数 1'],
     ['合计',t.jy.count+t.AI.count+t.bz.count,money(totalPerf),'100%',''],
   ];
   body+=`<div class="printgrid">
@@ -263,8 +274,8 @@ function render(){
     const wLabels=WEEKLY.map(w=>w.label);
     body+=`<div class="panel"><h2>周度完成统计</h2><div class="hint">按完成日期自然周（周一至周日）· 共 ${WEEKLY.length} 周，周均 ${(WEEKLY.reduce((s,w)=>s+w.sites,0)/WEEKLY.length).toFixed(1)} 个</div>
       <svg id="rChartWeek" viewBox="0 0 1100 300"></svg>
-      <div class="legend"><span><i style="background:#6366f1"></i>简易站</span><span><i style="background:#10b981"></i>AI 标准站人工介入</span><span><i style="background:#f59e0b"></i>标准站(≤25日)</span><span><i style="background:#dc2626"></i>标准站(>25日)</span></div>
-      <div class="tablewrap" style="margin-top:10px;max-height:none">${tableHtml(['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤25日)','标准站(>25日)','站点合计','绩效系数'],WEEKLY.map(w=>['第'+w.weekLabel.replace('第','').replace('周','')+'周',w.range,w.jy,w.AI,w.early,w.late,w.sites,money(w.perf)]).concat([['合计','',WEEKLY.reduce((s,w)=>s+w.jy,0),WEEKLY.reduce((s,w)=>s+w.AI,0),WEEKLY.reduce((s,w)=>s+w.early,0),WEEKLY.reduce((s,w)=>s+w.late,0),WEEKLY.reduce((s,w)=>s+w.sites,0),money(WEEKLY.reduce((s,w)=>s+w.perf,0))]]),{totalRow:true})}</div>
+      <div class="legend"><span><i style="background:#6366f1"></i>简易站</span><span><i style="background:#10b981"></i>AI 标准站人工介入</span><span><i style="background:#f59e0b"></i>标准站(≤24日)</span><span><i style="background:#dc2626"></i>标准站(≥25日)</span></div>
+      <div class="tablewrap" style="margin-top:10px;max-height:none">${tableHtml(['周次','日期区间','简易站','AI 标准站人工介入','标准站(≤24日)','标准站(≥25日)','站点合计','绩效系数'],WEEKLY.map(w=>['第'+w.weekLabel.replace('第','').replace('周','')+'周',w.range,w.jy,w.AI,w.early,w.late,w.sites,money(w.perf)]).concat([['合计','',WEEKLY.reduce((s,w)=>s+w.jy,0),WEEKLY.reduce((s,w)=>s+w.AI,0),WEEKLY.reduce((s,w)=>s+w.early,0),WEEKLY.reduce((s,w)=>s+w.late,0),WEEKLY.reduce((s,w)=>s+w.sites,0),money(WEEKLY.reduce((s,w)=>s+w.perf,0))]]),{totalRow:true})}</div>
     </div>`;
   }
 
@@ -277,7 +288,7 @@ function render(){
     }).sort((a,b)=>b.perf-a.perf||b.site-a.site);
     const tt=dRows.reduce((a,r)=>({jy:a.jy+r.jy,early:a.early+r.early,late:a.late+r.late,AI:a.AI+r.AI,site:a.site+r.site,perf:a.perf+r.perf}),{jy:0,early:0,late:0,AI:0,site:0,perf:0});
     const rowsHtml=dRows.map((r,i)=>[i+1,r.p,r.jy||'·',r.early||'·',r.late||'·',r.AI||'·',r.site,money(r.perf)]).concat([['合计','',tt.jy,tt.early,tt.late,tt.AI,tt.site,money(tt.perf)]]);
-    body+=`<div class="panel"><h2>${m} 月人员明细</h2><div class="hint">${dRows.length} 人 · 按绩效系数降序</div><div class="tablewrap" style="max-height:none">${tableHtml(['排名','人员','简易站','标准站(≤25日)','标准站(>25日)','AI 标准站人工介入','站点合计','绩效系数'],rowsHtml,{totalRow:true})}</div></div>`;
+    body+=`<div class="panel"><h2>${m} 月人员明细</h2><div class="hint">${dRows.length} 人 · 按绩效系数降序</div><div class="tablewrap" style="max-height:none">${tableHtml(['排名','人员','简易站','标准站(≤24日)','标准站(≥25日)','AI 标准站人工介入','站点合计','绩效系数'],rowsHtml,{totalRow:true})}</div></div>`;
   }
 
   // 绩效交叉表
@@ -316,16 +327,16 @@ function render(){
   drawStacked('rChartType',months.map(m=>m+'月'),[
     {name:'简易站',color:'#6366f1',values:months.map(m=>tpByMonth[m].jy)},
     {name:'AI 标准站人工介入',color:'#10b981',values:months.map(m=>tpByMonth[m].ai)},
-    {name:'标准站(≤25日)',color:'#f59e0b',values:months.map(m=>tpByMonth[m].early)},
-    {name:'标准站(>25日)',color:'#dc2626',values:months.map(m=>tpByMonth[m].late)},
-  ],680,300,false);
+    {name:'标准站(≤24日)',color:'#f59e0b',values:months.map(m=>tpByMonth[m].early)},
+    {name:'标准站(≥25日)',color:'#dc2626',values:months.map(m=>tpByMonth[m].late)},
+  ],680,300,false,true);
   drawHBar('rChartRank',rankList.map(x=>x.p),rankList.map(x=>x.v),'#d97706');
   if(WEEKLY.length){
     drawStacked('rChartWeek',WEEKLY.map(w=>w.label),[
       {name:'简易站',color:'#6366f1',values:WEEKLY.map(w=>w.jy)},
       {name:'AI 标准站人工介入',color:'#10b981',values:WEEKLY.map(w=>w.AI)},
-      {name:'标准站(≤25日)',color:'#f59e0b',values:WEEKLY.map(w=>w.early)},
-      {name:'标准站(>25日)',color:'#dc2626',values:WEEKLY.map(w=>w.late)},
+      {name:'标准站(≤24日)',color:'#f59e0b',values:WEEKLY.map(w=>w.early)},
+      {name:'标准站(≥25日)',color:'#dc2626',values:WEEKLY.map(w=>w.late)},
     ],1100,300,true);
   }
 }
